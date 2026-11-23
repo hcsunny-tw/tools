@@ -4538,25 +4538,24 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
             board.innerHTML = '<div class="miss-empty">👆 先點上方的作業，選出這節下課要處理的項目</div>';
             return;
         }
-        const stay = new Set(), redo = new Set();
-        const cols = chosen.map(a => {
+        // ② 條列這節的主要任務（大字），每件下面用小字列出要留下的座號
+        let anyLeft = false;
+        const circled = n => '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'[n] || `${n + 1}.`;
+        const items = chosen.map((a, n) => {
             const p = missPendingOf(a);
-            p.grey.forEach(i => stay.add(i)); p.orange.forEach(i => redo.add(i));
+            const left = p.grey.length + p.orange.length;
+            if (left) anyLeft = true;
             const seat = (i, cls) => `<button class="miss-seat ${cls}" data-aid="${escapeHtml(String(a.id))}" data-sidx="${i}">${escapeHtml(String(missSeatNo(i)))}</button>`;
-            const body = (p.grey.length || p.orange.length)
-                ? (p.grey.length ? `<div class="miss-row-label">⬜ 未交（${p.grey.length}）</div><div class="miss-seats">${p.grey.map(i => seat(i, 'grey')).join('')}</div>` : '')
-                  + (p.orange.length ? `<div class="miss-row-label">🟧 需訂正（${p.orange.length}）</div><div class="miss-seats">${p.orange.map(i => seat(i, 'orange')).join('')}</div>` : '')
-                : '<div class="miss-none">✅ 全部完成</div>';
-            return `<div class="miss-col"><div class="miss-col-title" title="${escapeHtml(missLabel(a))}">${escapeHtml(missLabel(a))}<small>${escapeHtml(missShortDate(a.date))}</small></div>${body}</div>`;
+            const sub = left
+                ? (p.grey.length ? `<span class="miss-sub-label stay">未交・要留下</span>${p.grey.map(i => seat(i, 'grey')).join('')}` : '')
+                  + (p.orange.length ? `<span class="miss-sub-label redo">訂正</span>${p.orange.map(i => seat(i, 'orange')).join('')}` : '')
+                : '<span class="miss-none">✅ 全部完成</span>';
+            return `<div class="miss-task ${left ? '' : 'done'}">
+                <div class="miss-task-title"><span class="miss-task-num">${circled(n)}</span>${escapeHtml(missLabel(a))}<small>${escapeHtml(missShortDate(a.date))}</small></div>
+                <div class="miss-task-sub">${sub}</div>
+            </div>`;
         }).join('');
-        const nums = set => [...set].sort(missSeatSort).map(i => escapeHtml(String(missSeatNo(i)))).join('、');
-        const summary = (stay.size || redo.size)
-            ? `<div class="miss-summary">
-                 ${stay.size ? `<div class="miss-sum-stay"><div class="miss-sum-label">⚠️ 作業沒交，下課一定要留下（${stay.size} 人）</div><div class="miss-sum-nums">${nums(stay)}</div></div>` : ''}
-                 ${redo.size ? `<div class="miss-sum-redo"><div class="miss-sum-label">✏️ 這節下課要訂正（${redo.size} 人）</div><div class="miss-sum-nums">${nums(redo)}</div></div>` : ''}
-               </div>`
-            : '<div class="miss-allclear">🎉 這節要處理的都完成了，可以下課囉！</div>';
-        board.innerHTML = `${summary}<div class="miss-cols">${cols}</div>`;   // 最重要的「要留下」放最上面，投影一眼看到
+        board.innerHTML = `<div class="miss-list">${items}</div>` + (anyLeft ? '' : '<div class="miss-allclear">🎉 這節要處理的都完成了，可以下課囉！</div>');
     };
 
     document.getElementById('btnOpenMissing').onclick = () => { openTool('panelMissing'); window.renderMissingPanel(); };

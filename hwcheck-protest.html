@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.6.0🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.6.1🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -923,6 +923,19 @@
     .miss-sum-redo .miss-sum-label { color: #c2410c; }
     .miss-sum-nums { font-size: 5.2cqi; font-weight: 900; letter-spacing: 0.5cqi; line-height: 1.3; font-variant-numeric: tabular-nums; }
     .miss-sum-redo .miss-sum-nums { font-size: 4.2cqi; }
+    .miss-list { display: flex; flex-direction: column; gap: 2.4cqi; }
+    .miss-task { border-bottom: 2px dashed var(--tbl-border); padding-bottom: 2cqi; }
+    .miss-task:last-child { border-bottom: none; }
+    .miss-task-title { font-size: 6cqi; font-weight: 900; line-height: 1.3; color: var(--text-main); overflow-wrap: anywhere; }
+    .miss-task-title small { font-size: 2.6cqi; color: var(--muted); font-weight: 700; margin-left: 1.5cqi; }
+    .miss-task-num { color: var(--primary); margin-right: 1.5cqi; }
+    .miss-task.done .miss-task-title { opacity: .45; text-decoration: line-through; }
+    .miss-task-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 1cqi; margin-top: 1cqi; padding-left: 7cqi; }
+    .miss-task-sub .miss-seat { min-width: 5cqi; font-size: 2.8cqi; padding: 0.3cqi 1cqi; border-width: 1.5px; border-radius: 1.2cqi; }
+    .miss-sub-label { font-size: 2.4cqi; font-weight: 900; margin-right: 0.5cqi; }
+    .miss-sub-label.redo { margin-left: 2cqi; }
+    .miss-sub-label.stay { color: #b91c1c; }
+    .miss-sub-label.redo { color: #c2410c; }
     .miss-empty { text-align: center; color: var(--muted); font-size: 3cqi; font-weight: 800; padding: 6cqi 2cqi; }
     .miss-allclear { text-align: center; font-size: 5cqi; font-weight: 900; color: #16a34a; padding: 4cqi 2cqi; }
 
@@ -1357,7 +1370,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.6.0. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.6.1. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
