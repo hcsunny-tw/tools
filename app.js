@@ -2299,6 +2299,7 @@ function getRankHtml(exp) {
         }
         // 加入這一行：每次重新渲染畫面時，都更新左側常駐欄
         updatePersistentSidebar(); 
+        if (window.renderMissingPanel) window.renderMissingPanel();   // 📋 缺交面板開著時跟著更新
     }
     window.renderAll = renderAll;
 
@@ -4331,7 +4332,7 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     // ============================================================
     // 🧰 工具視窗管理：觸控/滑鼠/觸控筆拖曳、記住位置、放大投影、Esc 關閉
     // ============================================================
-    const TOOL_IDS = ['panelRecess', 'panelDismissal', 'panelMarquee', 'panelTimer', 'panelStopwatch', 'panelNumDice', 'panelAlphaDice', 'panelDraw', 'panelDecibel', 'panelBGM', 'panelApple', 'panelHgTimer'];
+    const TOOL_IDS = ['panelRecess', 'panelDismissal', 'panelMarquee', 'panelTimer', 'panelStopwatch', 'panelNumDice', 'panelAlphaDice', 'panelDraw', 'panelDecibel', 'panelBGM', 'panelApple', 'panelHgTimer', 'panelMissing'];
     const TOOL_POS_KEY = 'hwToolPositions';
     function loadToolPositions() { try { return JSON.parse(localStorage.getItem(TOOL_POS_KEY) || '{}') || {}; } catch (e) { return {}; } }
     function saveToolPosition(id, left, top) {
@@ -4482,6 +4483,109 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     document.getElementById('btnOpenBGM').onclick = () => { openTool('panelBGM'); if (window.renderBgmCustom) window.renderBgmCustom(); };
 
     document.getElementById('btnOpenApple').onclick = () => { openTool('panelApple'); renderLunchApple(); };
+
+    // ==========================================
+    // 📋 缺交顯示面板：老師點選這節下課要處理的作業，投影出「一定要留下（未交）」與「要訂正」的座號
+    //    只顯示座號；點座號可直接改燈號（未交 → 黃、需訂正 → 綠），和登記首頁同步、可復原
+    // ==========================================
+    const MISS_SEL_KEY = 'hwMissPanelSel';
+    let missSel = (() => { try { const v = JSON.parse(localStorage.getItem(MISS_SEL_KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch (e) { return []; } })();
+    function saveMissSel() { try { localStorage.setItem(MISS_SEL_KEY, JSON.stringify(missSel)); } catch (e) {} }
+    function missSeatNo(i) { const r = data.roster && data.roster[i]; return (r && r.no != null && r.no !== '') ? r.no : (i + 1); }
+    function missSeatSort(a, b) { const na = parseInt(missSeatNo(a), 10), nb = parseInt(missSeatNo(b), 10); return (isNaN(na) || isNaN(nb)) ? String(missSeatNo(a)).localeCompare(String(missSeatNo(b))) : na - nb; }
+    // 這件作業目前「未交」與「需訂正」的學生（依座號排序）
+    function missPendingOf(a) {
+        const grey = [], orange = [];
+        (data.roster || []).forEach((s, i) => {
+            if (!isAssignedTo(a, i)) return;
+            const st = (a.statuses || [])[i] || 0;
+            if (st === 0) grey.push(i); else if (st === 2) orange.push(i);
+        });
+        return { grey: grey.sort(missSeatSort), orange: orange.sort(missSeatSort) };
+    }
+    function missActiveAssignments() {
+        return ((data && data.assignments) || []).filter(a => !a.archived)
+            .sort((x, y) => (x.date || '') < (y.date || '') ? 1 : (x.date || '') > (y.date || '') ? -1 : (Number(y.id) || 0) - (Number(x.id) || 0));
+    }
+    function missLabel(a) {
+        const t = a.title || '';
+        return (a.subject && !t.includes(a.subject)) ? `${a.subject} ${t}` : t;
+    }
+    function missShortDate(d) { const p = String(d || '').split('-'); return p.length === 3 ? `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}` : ''; }
+
+    window.renderMissingPanel = function () {
+        const win = document.getElementById('panelMissing');
+        if (!win || !win.classList.contains('show') || typeof data === 'undefined' || !data) return;
+        const bar = document.getElementById('missPickBar');
+        const board = document.getElementById('missBoard');
+        const all = missActiveAssignments();
+        const byId = new Map(all.map(a => [String(a.id), a]));
+        // 已封存或刪除的作業自動從選取中移除
+        const cleaned = missSel.filter(id => byId.has(id));
+        if (cleaned.length !== missSel.length) { missSel = cleaned; saveMissSel(); }
+
+        // ① 選單：還有人未交／需訂正的作業，加上已選的
+        const pickable = all.filter(a => { const p = missPendingOf(a); return p.grey.length + p.orange.length > 0 || missSel.includes(String(a.id)); });
+        bar.innerHTML = pickable.length ? pickable.map(a => {
+            const p = missPendingOf(a), n = p.grey.length + p.orange.length;
+            const on = missSel.includes(String(a.id));
+            return `<button class="miss-pick ${on ? 'on' : ''}" data-aid="${escapeHtml(String(a.id))}" title="${escapeHtml(missLabel(a))}">${escapeHtml(missShortDate(a.date))} ${escapeHtml(missLabel(a))}<span class="miss-pick-n">${n ? n + '人' : '✓'}</span></button>`;
+        }).join('') : '<span class="miss-none">🎉 目前所有作業都沒有人缺交！</span>';
+
+        // ② 看板
+        const chosen = missSel.map(id => byId.get(id)).filter(Boolean);
+        if (!chosen.length) {
+            board.innerHTML = '<div class="miss-empty">👆 先點上方的作業，選出這節下課要處理的項目</div>';
+            return;
+        }
+        const stay = new Set(), redo = new Set();
+        const cols = chosen.map(a => {
+            const p = missPendingOf(a);
+            p.grey.forEach(i => stay.add(i)); p.orange.forEach(i => redo.add(i));
+            const seat = (i, cls) => `<button class="miss-seat ${cls}" data-aid="${escapeHtml(String(a.id))}" data-sidx="${i}">${escapeHtml(String(missSeatNo(i)))}</button>`;
+            const body = (p.grey.length || p.orange.length)
+                ? (p.grey.length ? `<div class="miss-row-label">⬜ 未交（${p.grey.length}）</div><div class="miss-seats">${p.grey.map(i => seat(i, 'grey')).join('')}</div>` : '')
+                  + (p.orange.length ? `<div class="miss-row-label">🟧 需訂正（${p.orange.length}）</div><div class="miss-seats">${p.orange.map(i => seat(i, 'orange')).join('')}</div>` : '')
+                : '<div class="miss-none">✅ 全部完成</div>';
+            return `<div class="miss-col"><div class="miss-col-title" title="${escapeHtml(missLabel(a))}">${escapeHtml(missLabel(a))}<small>${escapeHtml(missShortDate(a.date))}</small></div>${body}</div>`;
+        }).join('');
+        const nums = set => [...set].sort(missSeatSort).map(i => escapeHtml(String(missSeatNo(i)))).join('、');
+        const summary = (stay.size || redo.size)
+            ? `<div class="miss-summary">
+                 ${stay.size ? `<div class="miss-sum-stay"><div class="miss-sum-label">⚠️ 作業沒交，下課一定要留下（${stay.size} 人）</div><div class="miss-sum-nums">${nums(stay)}</div></div>` : ''}
+                 ${redo.size ? `<div class="miss-sum-redo"><div class="miss-sum-label">✏️ 這節下課要訂正（${redo.size} 人）</div><div class="miss-sum-nums">${nums(redo)}</div></div>` : ''}
+               </div>`
+            : '<div class="miss-allclear">🎉 這節要處理的都完成了，可以下課囉！</div>';
+        board.innerHTML = `${summary}<div class="miss-cols">${cols}</div>`;   // 最重要的「要留下」放最上面，投影一眼看到
+    };
+
+    document.getElementById('btnOpenMissing').onclick = () => { openTool('panelMissing'); window.renderMissingPanel(); };
+    document.getElementById('missPickBar').addEventListener('click', e => {
+        const b = e.target.closest('.miss-pick'); if (!b) return;
+        const id = b.dataset.aid;
+        missSel = missSel.includes(id) ? missSel.filter(x => x !== id) : [...missSel, id];
+        saveMissSel(); window.renderMissingPanel();
+    });
+    document.getElementById('missBoard').addEventListener('click', e => {
+        const b = e.target.closest('.miss-seat'); if (!b) return;
+        const a = (data.assignments || []).find(x => String(x.id) === b.dataset.aid);
+        const sidx = parseInt(b.dataset.sidx, 10);
+        if (!a || isNaN(sidx)) return;
+        const st = (a.statuses || [])[sidx] || 0;
+        if (st === 0) window.updateStatus(a.id, sidx, 1);        // 未交 → 已交（黃）
+        else if (st === 2) window.updateStatus(a.id, sidx, 3);   // 需訂正 → 完成（綠）
+        window.renderMissingPanel();
+    });
+    document.getElementById('btnMissSelectAll').onclick = () => {
+        missSel = missActiveAssignments().filter(a => { const p = missPendingOf(a); return p.grey.length + p.orange.length > 0; }).map(a => String(a.id));
+        saveMissSel(); window.renderMissingPanel();
+    };
+    document.getElementById('btnMissClear').onclick = () => { missSel = []; saveMissSel(); window.renderMissingPanel(); };
+    document.getElementById('btnMissTogglePicker').onclick = (e) => {
+        const win = document.getElementById('panelMissing');
+        const hidden = win.classList.toggle('picker-hidden');
+        e.currentTarget.innerHTML = hidden ? '<i class="bi bi-eye"></i> 展開選單' : '<i class="bi bi-eye-slash"></i> 收合選單';
+    };
 
     let lunchApple = { count: 3, status: 'ongoing' };
     let appleTriggered1159 = false;
