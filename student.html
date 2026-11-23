@@ -85,6 +85,46 @@
         overflow: hidden;
         padding: 16px 20px;
       }
+/* 🎯 這 5 分鐘的優先目標（頁面最上方，固定不動） */
+.priority-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: linear-gradient(90deg, #fff7ed, #fef3c7); border: 3px solid #f59e0b; border-radius: 16px; padding: 8px 12px; box-shadow: 0 3px 0 rgba(180, 83, 9, 0.25); flex-shrink: 0; }
+.priority-bar.hidden { display: none; }
+.priority-label { font-weight: 900; color: #9a3412; font-size: 15px; white-space: nowrap; }
+.priority-items { display: flex; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.priority-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #fdba74; border-radius: 999px; padding: 3px 12px 3px 4px; font-weight: 900; font-size: 14px; color: #431407; max-width: 100%; min-width: 0; }
+.priority-chip .pc-num { width: 22px; height: 22px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+.priority-chip .pc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.priority-chip.redo { border-color: #fb923c; background: #fff7ed; }
+.priority-start { border: none; border-radius: 999px; background: #ea580c; color: #fff; font-weight: 900; font-size: 15px; padding: 8px 16px; cursor: pointer; box-shadow: 0 3px 0 #9a3412; white-space: nowrap; }
+.priority-start:active { transform: translateY(2px); box-shadow: 0 1px 0 #9a3412; }
+.task-section-head.sec-contact { color: #1d4ed8; }
+.task-section-head.sec-miss { color: #b91c1c; }
+.task-section-head.sec-redo { color: #c2410c; }
+
+/* 🎯 全螢幕專注模式 */
+.focus-mode { position: fixed; inset: 0; z-index: 9000; background: radial-gradient(circle at 50% 30%, #fffbeb, #fde68a 70%, #fbbf24); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.focus-mode.hidden { display: none; }
+.fm-head { font-size: 22px; font-weight: 900; color: #7c2d12; }
+.fm-clock { font-size: clamp(64px, 16vw, 140px); font-weight: 900; color: #7c2d12; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 4px 0 rgba(255,255,255,.7); }
+.fm-targets { display: flex; flex-direction: column; gap: 12px; width: min(640px, 100%); }
+.fm-target { display: flex; align-items: center; gap: 12px; background: #fff; border: 4px solid #f59e0b; border-radius: 18px; padding: 14px 16px; text-align: left; box-shadow: 0 4px 0 rgba(146, 64, 14, .25); }
+.fm-target .fm-num { width: 40px; height: 40px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 900; flex-shrink: 0; }
+.fm-target .fm-title { font-size: clamp(20px, 3.2vw, 28px); font-weight: 900; color: #431407; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fm-target .fm-kind { font-size: 13px; font-weight: 900; border-radius: 999px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
+.fm-kind.miss { background: #fee2e2; color: #b91c1c; } .fm-kind.redo { background: #ffedd5; color: #c2410c; } .fm-kind.contact { background: #dbeafe; color: #1d4ed8; }
+.fm-target .fm-state { font-size: 14px; font-weight: 900; color: #92400e; white-space: nowrap; }
+.fm-target.done { border-color: #22c55e; background: #f0fdf4; }
+.fm-target.done .fm-num { background: #16a34a; }
+.fm-target.done .fm-state { color: #15803d; }
+.fm-hint { font-size: 16px; font-weight: 800; color: #92400e; }
+.fm-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.fm-btn { border: none; border-radius: 999px; font-weight: 900; font-size: 18px; padding: 12px 24px; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.2); }
+.fm-btn.primary { background: #ea580c; color: #fff; }
+.fm-btn.ghost { background: #fff; color: #7c2d12; border: 3px solid #fdba74; }
+.fm-leave { position: relative; overflow: hidden; border: 3px dashed #d97706; background: rgba(255,255,255,.6); color: #92400e; border-radius: 999px; padding: 10px 22px; font-weight: 900; font-size: 15px; cursor: pointer; touch-action: none; }
+.fm-leave .fm-leave-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(234, 88, 12, .3); }
+.fm-leave.holding .fm-leave-fill { width: 100%; transition: width 3s linear; }
+.fm-leave span { position: relative; }
+
 /* ============================================================
    📐 新版局：上方橫幅萌寵 + 下方左右雙欄
    ============================================================ */
@@ -875,7 +915,9 @@
     <div class="card" id="mainCard">
       <div id="loading"><i class="bi bi-hourglass-split" style="font-size: 32px; display:block; margin-bottom: 10px;"></i>正在聯絡公會...</div>
       
-<div id="contentArea" class="hidden">
+ <div id="contentArea" class="hidden">
+  <!-- 🎯 這 5 分鐘的優先目標（系統自動挑 2 件，固定在最上方） -->
+  <div id="priorityBar" class="priority-bar hidden"></div>
   
   <!-- 🐾 上方橫幅：萌寵夥伴漫步小窩 -->
   <div id="petSanctuaryWrap" class="pet-sanctuary-wrap is-fogged">
@@ -963,7 +1005,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.5.0</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.6.0</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1033,6 +1075,15 @@
   </div>
 
   <!-- 可拖曳懸浮面板 -->
+  <!-- 🎯 全螢幕專注模式：完成要由老師在登記系統按，學生端只能看 -->
+  <div id="focusMode" class="focus-mode hidden" aria-live="polite">
+    <div class="fm-head" id="fmHead">🎯 專注 5 分鐘：先完成這兩件！</div>
+    <div class="fm-clock" id="fmClock">05:00</div>
+    <div class="fm-targets" id="fmTargets"></div>
+    <div class="fm-hint" id="fmHint">寫完了就舉手 ✋ 給老師檢查，老師打勾後這裡會自動變成 ✅</div>
+    <div class="fm-actions" id="fmActions"></div>
+  </div>
+
   <div id="toolPanel" class="draggable-panel hidden">
     <div class="drag-handle" id="dragHandle">
       <i class="bi bi-grid-3x3-gap-fill" style="opacity: 0.6; font-size:14px;"></i>
@@ -2233,7 +2284,42 @@
       return Math.max(0, Math.floor((todayDate - taskDate) / (1000 * 60 * 60 * 24)));
     }
 
+    // 📒⬜🟧 作業分區：聯絡簿 → 缺交 → 需訂正
+    const DEBT_SECTIONS = [
+      { label: '📒 聯絡簿', cls: 'sec-contact', kind: 'contact' },
+      { label: '⬜ 缺交的作業', cls: 'sec-miss', kind: 'miss' },
+      { label: '🟧 需訂正的作業', cls: 'sec-redo', kind: 'redo' },
+    ];
+    function isContactDebt(d) { return /聯絡簿/.test(d.title || '') || (d.subject || '') === '聯絡簿'; }
+    function debtSection(d) { return isContactDebt(d) ? 0 : (d.st === 2 ? 2 : 1); }
+    function compareDebtsForDisplay(a, b) {
+      const sa = debtSection(a), sb = debtSection(b);
+      if (sa !== sb) return sa - sb;
+      if ((a.date || '') !== (b.date || '')) return (a.date || '') < (b.date || '') ? -1 : 1;   // 最久的先
+      const ca = a._cat || '', cb = b._cat || '';
+      if (ca !== cb) return ca.localeCompare(cb, 'zh-Hant-TW');
+      return (a.title || '').localeCompare(b.title || '', 'zh-Hant-TW', { numeric: true });
+    }
+    function debtKey(d) { return `${d.date || ''}|${d.subject || ''}|${d.title || ''}`; }
+    // 🎯 系統自動挑：照「聯絡簿 → 缺交 → 需訂正、最久的先」排好後的前 2 件（學生不能改）
+    const PRIORITY_COUNT = 2;
+    function pickPriorityTargets(debts) {
+      return (debts || []).map(d => ({ ...d, _cat: extractTaskCategory(d) })).sort(compareDebtsForDisplay).slice(0, PRIORITY_COUNT);
+    }
+    function renderPriorityBar(student) {
+      const bar = document.getElementById('priorityBar');
+      if (!bar) return;
+      const targets = pickPriorityTargets(student && student.debts);
+      if (!targets.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <span class="priority-label">🎯 這 5 分鐘的優先目標</span>
+        <div class="priority-items">${targets.map((d, i) => `<span class="priority-chip ${d.st === 2 ? 'redo' : ''}"><span class="pc-num">${i + 1}</span><span class="pc-title">${escapeHtml(d.title || '')}${d.st === 2 ? '（訂正）' : ''}</span></span>`).join('')}</div>
+        <button class="priority-start" onclick="window.startFocusMode()">⏱️ 開始專注 5 分鐘</button>`;
+    }
+
     function renderTaskListArea(student) {
+      renderPriorityBar(student);
       if (student.debts.length === 0) {
         document.getElementById('btnRecommend').classList.remove('btn-locked');
         document.getElementById('btnRecommend').title = "好站推薦";
@@ -2256,18 +2342,10 @@
           return { ...d, _cat: cat };
         });
 
-        // 2. 🆕 今天發布的作業排最上面；🗂️ 其他依「同項目類別」排在前後項 (同類別再依名稱與日期排序)
+        // 2. 由上到下：📒 聯絡簿 → ⬜ 缺交的作業 → 🟧 需訂正的作業（同一區裡最久的排前面）
         const todayStr = getTodayStr();
-        enrichedDebts.forEach(d => { d._isToday = (d.date || '') === todayStr; });
-        enrichedDebts.sort((a, b) => {
-          if (a._isToday !== b._isToday) return a._isToday ? -1 : 1;
-          if (a._cat !== b._cat) {
-            return a._cat.localeCompare(b._cat, 'zh-Hant-TW');
-          }
-          const titleCmp = (a.title || '').localeCompare(b.title || '', 'zh-Hant-TW', { numeric: true });
-          if (titleCmp !== 0) return titleCmp;
-          return (a.date || '') < (b.date || '') ? 1 : -1;
-        });
+        enrichedDebts.forEach(d => { d._isToday = (d.date || '') === todayStr; d._sec = debtSection(d); });
+        enrichedDebts.sort(compareDebtsForDisplay);
 
         // 3. 渲染書包確認清單 (依項目名稱排序)
         const packHtml = Object.entries(bookSummary)
@@ -2280,12 +2358,10 @@
           }).join('');
         
         let cardsHtml = '';
-        const todayCount = enrichedDebts.filter(d => d._isToday).length;
-        const olderCount = enrichedDebts.length - todayCount;
-        const sectionHead = (txt) => `<div class="task-section-head">${txt}</div>`;
+        const secCount = [0, 1, 2].map(k => enrichedDebts.filter(d => d._sec === k).length);
+        const sectionHead = (k) => `<div class="task-section-head ${DEBT_SECTIONS[k].cls}">${DEBT_SECTIONS[k].label}（${secCount[k]}）</div>`;
         enrichedDebts.forEach((d, idx) => {
-          if (idx === 0 && todayCount > 0) cardsHtml += sectionHead(`🆕 今天的新功課（${todayCount}）`);
-          if (!d._isToday && (idx === 0 || enrichedDebts[idx - 1]._isToday) && olderCount > 0) cardsHtml += sectionHead(todayCount > 0 ? `📌 之前還沒完成的（${olderCount}）` : `📌 還沒完成的（${olderCount}）`);
+          if (idx === 0 || enrichedDebts[idx - 1]._sec !== d._sec) cardsHtml += sectionHead(d._sec);
           const taskKey = encodeURIComponent(`${d.date || ''}_${d.subject || ''}_${d.title || idx}`);
           const isSelfDone = localStorage.getItem(getTaskDoneStorageKey(taskKey)) === '1';
           const overdueDays = calcOverdueDays(d.date);
@@ -2410,6 +2486,103 @@
       }
     });
     window.addEventListener('online', () => { if (currentStudent) silentRefresh(); else loadData(); });
+
+    // ============================================================
+    // 🎯 全螢幕專注模式：系統挑 2 件優先目標 + 5 分鐘倒數
+    //   ・完成只能由老師在登記系統打勾（學生端每 20 秒自動檢查一次，老師打勾就變 ✅）
+    //   ・中途要離開：長按 3 秒（提早離開沒有餅乾）
+    //   ・倒數滿 5 分鐘：專注餅乾 +1（和專注計時器共用每天 3 塊上限），可以開下一輪
+    // ============================================================
+    const FM_SECONDS = 5 * 60;
+    let fmTargets = [], fmRunning = false, fmTimer = null, fmPoll = null, fmWall0 = 0, fmMono0 = 0, fmRewarded = false;
+    const fmEl = id => document.getElementById(id);
+    function fmElapsed() { return Math.max(0, Math.min((Date.now() - fmWall0) / 1000, (performance.now() - fmMono0) / 1000)); }
+    function fmStillOwed(t) {
+      const list = (currentStudent && currentStudent.debts) || [];
+      return list.some(d => debtKey(d) === debtKey(t) && d.st === t.st);
+    }
+    function fmRenderTargets() {
+      const kindOf = d => DEBT_SECTIONS[debtSection(d)];
+      fmEl('fmTargets').innerHTML = fmTargets.map((t, i) => {
+        const done = !fmStillOwed(t);
+        const k = kindOf(t);
+        const kindTxt = k.kind === 'contact' ? '聯絡簿' : (t.st === 2 ? '需訂正' : '缺交');
+        return `<div class="fm-target ${done ? 'done' : ''}">
+          <span class="fm-num">${done ? '✓' : i + 1}</span>
+          <span class="fm-title">${escapeHtml(t.title || '')}<span class="fm-kind ${k.kind === 'contact' ? 'contact' : (t.st === 2 ? 'redo' : 'miss')}">${kindTxt}</span></span>
+          <span class="fm-state">${done ? '✅ 老師已確認' : '⏳ 等老師檢查'}</span>
+        </div>`;
+      }).join('');
+      const allDone = fmTargets.length > 0 && fmTargets.every(t => !fmStillOwed(t));
+      if (fmRunning) fmEl('fmHint').innerText = allDone ? '🎉 兩件都過關了！時間還沒到，可以繼續寫下一項作業' : '寫完了就舉手 ✋ 給老師檢查，老師打勾後這裡會自動變成 ✅';
+    }
+    function fmSetLeaveButton() {
+      fmEl('fmActions').innerHTML = `<button class="fm-leave" id="fmLeave"><span class="fm-leave-fill"></span><span>✋ 長按 3 秒離開（提早離開沒有餅乾）</span></button>`;
+      const b = fmEl('fmLeave'); let holdT = null;
+      const start = (e) => { e.preventDefault(); b.classList.add('holding'); clearTimeout(holdT); holdT = setTimeout(() => { fmStop(); fmClose(); showToastMsg('已離開專注模式（這一輪沒有餅乾）'); }, 3000); };
+      const cancel = () => { b.classList.remove('holding'); clearTimeout(holdT); };
+      b.addEventListener('pointerdown', start);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, cancel));
+      b.addEventListener('contextmenu', e => e.preventDefault());
+    }
+    function fmTick() {
+      if (!fmRunning) return;
+      if (!focusLockIsMine()) {   // 別的分頁搶走專注 → 這一頁停下來，不給獎勵
+        fmStop(); fmEl('fmHead').innerText = '⏸️ 另一個分頁開始專注了'; fmEl('fmHint').innerText = '這一頁先暫停，沒有餅乾';
+        fmEl('fmActions').innerHTML = `<button class="fm-btn ghost" onclick="window.closeFocusMode()">回到小屋</button>`;
+        return;
+      }
+      takeFocusLock();
+      const left = Math.max(0, Math.ceil(FM_SECONDS - fmElapsed()));
+      fmEl('fmClock').innerText = formatTime(left);
+      if (left === 0) fmFinish();
+    }
+    function fmFinish() {
+      if (fmRewarded) return;
+      fmRewarded = true;
+      let msg;
+      if (focusLockIsMine() && earnCookie()) msg = `🍪 專注 5 分鐘成功！獲得 1 塊能量餅乾（今天還能拿 ${SNACK_EARN_CAP - snackEarnedToday()} 塊）`;
+      else msg = '🎉 專注 5 分鐘成功！今天的專注餅乾已經拿滿 3 塊囉，專注還是很棒 💪';
+      fmStop();
+      try { window.playNativeSound('clear'); } catch (e) {}
+      updateCookieHint();
+      fmEl('fmHead').innerText = '⏰ 時間到！';
+      fmEl('fmHint').innerText = msg;
+      fmEl('fmActions').innerHTML = `<button class="fm-btn primary" onclick="window.startFocusMode()">▶️ 開始下一輪</button><button class="fm-btn ghost" onclick="window.closeFocusMode()">回到小屋</button>`;
+    }
+    function fmStop() {
+      fmRunning = false; clearInterval(fmTimer); clearInterval(fmPoll); fmTimer = fmPoll = null;
+      allowScreenOff(); releaseFocusLock();
+    }
+    function fmClose() {
+      fmEl('focusMode').classList.add('hidden');
+      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+    }
+    window.closeFocusMode = function () { fmStop(); fmClose(); };
+    window.startFocusMode = function () {
+      if (!currentStudent) return;
+      fmTargets = pickPriorityTargets(currentStudent.debts);
+      if (!fmTargets.length) { showToastMsg('🎉 目前沒有要處理的作業！'); fmClose(); return; }
+      if (focusLockBusyByOther()) { showToastMsg('⏸️ 另一個分頁正在專注計時，請先關掉那一頁'); return; }
+      if (typeof isRunning !== 'undefined' && isRunning) {   // 右下角的計時器在跑 → 先停下來，避免重複拿餅乾
+        stopRunning(); btnStartPause.innerText = '繼續'; btnStartPause.className = 'btn-start';
+      }
+      panel.classList.add('hidden');
+      fmEl('focusMode').classList.remove('hidden');
+      try { const r = document.documentElement; if (!document.fullscreenElement && r.requestFullscreen) r.requestFullscreen().catch(() => {}); } catch (e) {}
+      fmEl('fmHead').innerText = fmTargets.length > 1 ? '🎯 專注 5 分鐘：先完成這兩件！' : '🎯 專注 5 分鐘：先完成這一件！';
+      fmRewarded = false; fmRunning = true;
+      fmWall0 = Date.now(); fmMono0 = performance.now();
+      takeFocusLock(); keepScreenOn();
+      fmEl('fmClock').innerText = formatTime(FM_SECONDS);
+      fmRenderTargets(); fmSetLeaveButton();
+      clearInterval(fmTimer); fmTimer = setInterval(fmTick, 500);
+      clearInterval(fmPoll); fmPoll = setInterval(async () => {   // 看老師有沒有打勾
+        try { await silentRefresh(); } catch (e) {}
+        fmRenderTargets();
+      }, 20000);
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && fmRunning) { keepScreenOn(); fmTick(); } });
 
     // ============================================================
     // ⏱️ 懸浮拖曳計時面板 (與能量餅乾獎勵、任務完成蓋章連動)
