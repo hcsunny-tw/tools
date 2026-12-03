@@ -1005,7 +1005,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.6.1</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.11.1</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1379,7 +1379,7 @@
     function updateCookieHint() {
       const el = document.getElementById('cookieBonusHint'); if (!el) return;
       const left = Math.max(0, SNACK_EARN_CAP - snackEarnedToday());
-      el.textContent = left > 0 ? `🍪 專注倒數滿 5 分鐘完成，獎勵能量餅乾 +1！（今天還能拿 ${left} 塊）` : '🍪 今天的專注餅乾已經拿滿 3 塊囉！專注還是很棒，明天再來拿 💪';
+      el.textContent = left > 0 ? `🍪 專注倒數每滿 5 分鐘，完成後獎勵 1 塊能量餅乾（10 分鐘 = 2 塊）！今天還能拿 ${left} 塊` : '🍪 今天的專注餅乾已經拿滿 3 塊囉！專注還是很棒，明天再來拿 💪';
     }
     function updateCookieUI() {
       const cnt = getCookieCount();
@@ -2134,7 +2134,10 @@
       updateCookieUI();
 
       const rawActive = student.activePet || (petsArr.length > 0 ? petsArr[petsArr.length - 1] : null);
-      const normActive = rawActive && String(rawActive).startsWith('p') ? parseInt(String(rawActive).slice(1)) : rawActive;
+      let normActive = rawActive && String(rawActive).startsWith('p') ? parseInt(String(rawActive).slice(1)) : rawActive;
+      // 🐾 學生自己選的首頁萌寵（存在這台裝置）：還擁有那隻、而且老師之後沒有另外換代表夥伴，就用學生選的
+      const myPick = readMyPetPick();
+      if (myPick && counts[myPick.id] && String(myPick.teacherActive) === String(normActive ?? '')) normActive = myPick.id;
       currentPartnerPet = (normActive ? gachaPool.find(p => String(p.id) === String(normActive)) : null) || gachaPool[(student.no || 1) % gachaPool.length];
       const isApprentice = !normActive;
 
@@ -2176,9 +2179,22 @@
       }
     }
 
+    // 🐾 首頁萌寵的選擇存在瀏覽器（localStorage），每位學生各自一份；重新打開也會記得
+    //    同時記下「當時老師設定的代表夥伴」：老師之後如果換了代表夥伴，就改聽老師的
+    function myPetPickKey() { return `hw_pet_pick_${uid || 'x'}_${token || 'x'}`; }
+    function readMyPetPick() { try { const v = JSON.parse(localStorage.getItem(myPetPickKey()) || 'null'); return v && v.id != null ? { id: String(v.id), teacherActive: v.teacherActive ?? '' } : null; } catch (e) { return null; } }
+    function teacherActiveNorm() {
+      const st = currentRawStudent || currentStudent; if (!st) return '';
+      const petsArr = Array.isArray(st.pets) ? st.pets : [];
+      const raw = st.activePet || (petsArr.length > 0 ? petsArr[petsArr.length - 1] : null);
+      const n = raw && String(raw).startsWith('p') ? parseInt(String(raw).slice(1)) : raw;
+      return n == null ? '' : String(n);
+    }
     window.previewStudentOwnedPet = function(pid) {
       const pObj = gachaPool.find(x => String(x.id) === String(pid));
       if (!pObj) return;
+      try { localStorage.setItem(myPetPickKey(), JSON.stringify({ id: String(pObj.id), teacherActive: teacherActiveNorm(), at: Date.now() })); } catch (e) {}
+      document.querySelectorAll('.pet-mini-chip').forEach(c => c.classList.toggle('active-chip', c.getAttribute('onclick') === `window.previewStudentOwnedPet(${pObj.id})`));
       currentPartnerPet = pObj;
       setPetSprite(pObj);
       document.getElementById('stActivePetName').innerText = `夥伴：${pObj.name}`;
@@ -2711,9 +2727,14 @@
       }
     });
 
+    // 🍪 倒數完成時，每滿 5 分鐘給 1 塊（10 分鐘 = 2 塊、15 分鐘 = 3 塊），每天最多 3 塊
     function onFocusCompleteReward() {
       if (initialTargetSeconds >= 300 && focusLockIsMine()) {
-        if (earnCookie()) showToastMsg(`🎉 專注挑戰成功！獲得 1 塊能量餅乾 🍪！（今天還能拿 ${SNACK_EARN_CAP - snackEarnedToday()} 塊）`);
+        const want = Math.floor(initialTargetSeconds / 300);
+        let got = 0;
+        for (let k = 0; k < want; k++) { if (earnCookie()) got++; else break; }
+        const left = SNACK_EARN_CAP - snackEarnedToday();
+        if (got > 0) showToastMsg(`🎉 專注 ${Math.round(initialTargetSeconds / 60)} 分鐘成功！獲得 ${got} 塊能量餅乾 ${'🍪'.repeat(got)}！${got < want ? '（今天的專注餅乾拿滿 3 塊了）' : `（今天還能拿 ${left} 塊）`}`);
         else showToastMsg("🎉 專注挑戰成功！今天的專注餅乾已經拿滿 3 塊囉，明天再來 💪");
         updateCookieHint();
       }

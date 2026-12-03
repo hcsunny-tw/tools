@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.6.1🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.11.1🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -244,6 +244,83 @@
     .overview-card.success .num-badge { background: var(--success); color: #fff; }
     .overview-card.danger .num-badge { background: var(--danger); color: #fff; }
     .overview-icon-bg { position: absolute; right: -10px; bottom: -10px; font-size: 80px; opacity: 0.1; pointer-events: none; }
+
+
+    /* ============================================================
+       📱 手機快速模式（寬度 600px 以下才會套用；平板、電腦不受影響）
+       只留：登記（換燈號）、冒險者狀態（加扣分）、聯絡簿小幫手、執務室
+       ============================================================ */
+    .mobile-nav, .phone-only-note { display: none; }
+    @media (max-width: 600px) {
+      #persistentSidebar, #btnOpenSidebar, .toolbox-toggle, #toolboxMenu,
+      header .logo, header .brand .muted, #headerClock, #classStarDisplay,
+      header .nav-btn:not(#btnRefreshData), header .actions > div[style*="width:1px"] { display: none !important; }
+      header { padding: 8px 12px !important; gap: 6px !important; flex-wrap: nowrap !important; position: sticky; top: 0; z-index: 900; background: var(--bg); }
+      header h1 { font-size: 18px !important; margin: 0 !important; white-space: nowrap; }
+      header h1 > span:first-of-type { font-size: 11px !important; }
+      header .actions { gap: 6px !important; flex-wrap: nowrap !important; margin-left: auto; }
+      #userEmailDisplay { display: none !important; }
+      #saveStatusIndicator { margin-left: 0 !important; font-size: 12px !important; }
+      #btnRefreshData { padding: 6px 8px !important; }
+      #btnRefreshData .nav-text { display: none; }
+
+      /* 登記首頁：藏起草地，座號一排 3 個、大大的好點（邊走邊改也點得準），只留座號＋名字 */
+      #view-home .meadow-card { display: none !important; }
+      .home-seat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; padding: 8px !important; }
+      .home-seat-card { flex-direction: column !important; gap: 4px !important; padding: 8px 4px !important; text-align: center; min-height: 112px; justify-content: center; }
+      .home-seat-card .seat { width: 76px !important; height: 76px !important; font-size: 30px !important; border-radius: 16px !important; }
+      .home-seat-card > div:last-child { width: 100%; }
+      .home-seat-card > div:last-child > div:first-child { justify-content: center; font-size: 15px !important; }
+      /* 欠款小圓點往外移一點，比較不會不小心點到 */
+      .home-seat-card .debt-badge { top: -8px !important; right: -16px !important; width: 26px !important; height: 26px !important; font-size: 13px !important; }
+      .home-seat-card > div:last-child > div:last-child { display: none !important; }
+      .home-seat-card:hover { transform: none; }
+
+      /* 下方導覽列 */
+      body { padding-bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
+      .mobile-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9500; background: var(--card); border-top: 2px solid var(--tbl-border); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 14px rgba(0,0,0,.08); }
+      .mobile-nav button { flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; font-size: 12px; font-weight: 900; color: var(--muted); border-radius: 12px; cursor: pointer; }
+      .mobile-nav button .mn-ico { font-size: 22px; line-height: 1; }
+      .mobile-nav button.on { color: var(--primary); background: var(--tbl-alt); }
+
+      /* 小工具視窗：手機上直接全螢幕（下方留給導覽列） */
+      .tool-window.show { left: 0 !important; top: 0 !important; right: 0 !important; width: 100vw !important; height: calc(100dvh - 68px - env(safe-area-inset-bottom)) !important; max-width: none !important; border-radius: 0 !important; transform: none !important; }
+
+      .toast-container { bottom: calc(80px + env(safe-area-inset-bottom)) !important; }   /* 提示訊息不要被下方導覽列擋住 */
+      .phone-only-note { display: block; background: #fef3c7; border: 2px dashed #f59e0b; color: #92400e; border-radius: 12px; padding: 10px 12px; font-weight: 800; font-size: 14px; margin-bottom: 12px; }
+    }
+
+    /* 🪑 座位圖卡 */
+    .seat-mode-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .seat-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .seat-stepper { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--tbl-border); border-radius: 999px; padding: 2px 6px; background: var(--card); font-weight: 800; font-size: 13px; }
+    .seat-stepper span { color: var(--muted); margin-right: 2px; }
+    .seat-stepper button, .seat-block-head button { border: none; background: var(--tbl-alt); color: var(--text-main); width: 24px; height: 24px; border-radius: 50%; font-weight: 900; cursor: pointer; line-height: 1; }
+    .seat-stepper b { min-width: 18px; text-align: center; }
+    .seat-hint { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
+    .seat-board { display: flex; flex-direction: column; align-items: center; gap: 14px; background: var(--card); border: 2px dashed var(--tbl-border); border-radius: 16px; padding: 14px; }
+    .seat-board.flipped { flex-direction: column-reverse; }
+    .seat-podium { background: #7c4a3a; color: #fff; font-weight: 900; border-radius: 10px; padding: 6px 28px; letter-spacing: 4px; }
+    .seat-blocks { display: grid; gap: 14px 18px; width: 100%; justify-content: center; }
+    .seat-board.flipped .seat-blocks { transform: rotate(180deg); }
+    .seat-block { border: 2px solid var(--tbl-border); border-radius: 14px; padding: 8px; background: var(--bg); }
+    .seat-block-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 900; font-size: 14px; margin-bottom: 6px; color: var(--primary); flex-wrap: wrap; }
+    .seat-board.flipped .seat-block-head, .seat-board.flipped .seat-card { transform: rotate(180deg); }
+    .seat-block-size { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 800; }
+    .seat-block-size button { width: 20px; height: 20px; font-size: 12px; }
+    .seat-grid { display: grid; gap: 6px; }
+    .seat-cell { min-width: 84px; height: 58px; border: 2px dashed var(--tbl-border); border-radius: 10px; display: flex; align-items: stretch; justify-content: stretch; background: rgba(255,255,255,.35); }
+    .seat-cell.drop-hover, .seat-tray.drop-hover { border-color: var(--primary); background: var(--tbl-alt); }
+    .seat-card { flex: 1; border-radius: 8px; background: #fff7e6; border: 2px solid #e8d3b0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; font-weight: 900; line-height: 1.15; box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+    .seat-card .sc-no { font-size: 16px; color: var(--primary); }
+    .seat-card .sc-name { font-size: 13px; color: var(--text-main); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .seat-card.dragging-src { opacity: .3; }
+    .seat-ghost { position: fixed; z-index: 20000; pointer-events: none; width: 84px; height: 54px; transform: translate(-50%, -50%) scale(1.08); box-shadow: 0 10px 24px rgba(0,0,0,.25); }
+    .seat-tray-wrap { margin-top: 12px; }
+    .seat-tray-title { font-weight: 900; font-size: 14px; margin-bottom: 6px; color: var(--muted); }
+    .seat-tray { min-height: 66px; display: flex; flex-wrap: wrap; gap: 6px; border: 2px dashed var(--tbl-border); border-radius: 12px; padding: 6px; }
+    .seat-tray .seat-card { flex: 0 0 84px; height: 54px; }
+    .seat-tray-empty { color: var(--muted); font-size: 13px; font-weight: 700; align-self: center; padding: 0 8px; }
 
     .roster-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; }
     .roster-item, .teacher-item { display: flex; align-items: center; gap: 8px; padding: 4px; border-bottom: 1px dashed var(--tbl-border); }
@@ -936,6 +1013,30 @@
     .miss-sub-label.redo { margin-left: 2cqi; }
     .miss-sub-label.stay { color: #b91c1c; }
     .miss-sub-label.redo { color: #c2410c; }
+    /* 📒 聯絡簿小幫手 */
+    #panelContactHelper { width: 560px; height: 560px; }
+    .ch-sec-title { font-size: clamp(15px, 3.2cqi, 24px); font-weight: 900; color: var(--text-main); display: flex; justify-content: space-between; align-items: center; gap: 2cqi; }
+    .ch-sec-title small { font-size: clamp(12px, 2.4cqi, 16px); color: var(--muted); font-weight: 800; }
+    .ch-list { display: flex; flex-direction: column; gap: 1.2cqi; }
+    .ch-row { display: flex; gap: 2cqi; align-items: baseline; padding: clamp(4px, 1cqi, 8px) 0; border-bottom: 1px dashed var(--tbl-border); }
+    .ch-row:last-child { border-bottom: none; }
+    .ch-row-title { font-weight: 900; font-size: clamp(14px, 3cqi, 22px); flex: 0 0 42%; min-width: 0; overflow-wrap: anywhere; }
+    .ch-row-title small { color: var(--muted); font-size: clamp(11px, 2.2cqi, 15px); margin-left: 1cqi; font-weight: 700; }
+    .ch-row-nums { font-size: clamp(16px, 3.6cqi, 28px); font-weight: 900; color: #b91c1c; letter-spacing: 0.3cqi; font-variant-numeric: tabular-nums; flex: 1; }
+    .ch-stu { display: flex; align-items: flex-start; gap: clamp(8px, 1.6cqi, 14px); padding: clamp(6px, 1.2cqi, 10px) clamp(6px, 1.4cqi, 12px); border-bottom: 1px dashed var(--tbl-border); border-radius: 10px; cursor: pointer; user-select: none; }
+    .ch-stu:last-child { border-bottom: none; }
+    .ch-stu input { width: clamp(20px, 3.6cqi, 28px); height: clamp(20px, 3.6cqi, 28px); accent-color: #16a34a; cursor: pointer; flex-shrink: 0; margin-top: 2px; }
+    .ch-stu-no { font-size: clamp(18px, 3.8cqi, 30px); font-weight: 900; color: #b91c1c; min-width: 2.2em; font-variant-numeric: tabular-nums; }
+    .ch-stu-tasks { font-size: clamp(15px, 3cqi, 23px); font-weight: 800; color: var(--text-main); line-height: 1.45; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ch-stu.on { background: #dcfce7; }
+    .ch-stu.on .ch-stu-no, .ch-stu.on .ch-stu-tasks { text-decoration: line-through; opacity: .55; color: #15803d; }
+    .ch-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(64px, 13cqi, 96px), 1fr)); gap: clamp(6px, 1.5cqi, 12px); }
+    .ch-check { display: flex; align-items: center; gap: clamp(4px, 1.2cqi, 10px); border: 2px solid var(--tbl-border); border-radius: 10px; padding: clamp(5px, 1.2cqi, 10px) clamp(6px, 1.6cqi, 12px); background: var(--card); cursor: pointer; font-size: clamp(16px, 3.4cqi, 26px); font-weight: 900; user-select: none; }
+    .ch-check input { width: clamp(18px, 3.4cqi, 26px); height: clamp(18px, 3.4cqi, 26px); accent-color: #16a34a; cursor: pointer; }
+    .ch-check.on { background: #dcfce7; border-color: #16a34a; color: #15803d; }
+    .ch-check.on .ch-seat { text-decoration: line-through; opacity: .7; }
+    .ch-note { font-size: clamp(11px, 2.3cqi, 15px); color: var(--muted); font-weight: 700; }
+
     .miss-empty { text-align: center; color: var(--muted); font-size: 3cqi; font-weight: 800; padding: 6cqi 2cqi; }
     .miss-allclear { text-align: center; font-size: 5cqi; font-weight: 900; color: #16a34a; padding: 4cqi 2cqi; }
 
@@ -1062,11 +1163,19 @@
         <button class="btn ghost nav-btn" id="btnNavDashboard" onclick="window.switchView('view-dashboard')" title="委託看板"><i class="bi bi-columns-gap"></i> <span class="nav-text">委託看板</span></button>
         <button class="btn ghost nav-btn" id="btnNavStudentStatus" onclick="window.switchView('view-student-status')" title="冒險者狀態"><i class="bi bi-backpack4"></i> <span class="nav-text">冒險者狀態</span></button>
         <button class="btn ghost nav-btn" id="btnNavStats" onclick="window.switchView('view-stats')" title="榮耀統計"><i class="bi bi-bar-chart-line-fill"></i> <span class="nav-text">榮耀統計</span></button>
-        <button class="btn ghost nav-btn" id="btnOpenSettings" title="外觀設定"><i class="bi bi-palette"></i> <span class="nav-text">設定</span></button>
         <button class="btn ghost nav-btn" id="btnOpenSidebar" title="快速狀態欄"><i class="bi bi-layout-sidebar-inset-reverse"></i> <span class="nav-text">速覽</span></button>
         <div id="saveStatusIndicator" style="margin-left: 8px; font-size: 14px; display: flex; align-items: center;"><i class="bi bi-hourglass"></i></div>
       </div>
     </header>
+
+    <!-- 📱 手機快速模式的下方導覽列（只有手機寬度才看得到） -->
+    <nav class="mobile-nav no-print" id="mobileNav">
+        <button data-mnav="view-home" class="on"><span class="mn-ico">✅</span>登記</button>
+        <button data-mnav="view-student-status"><span class="mn-ico">🎒</span>狀態・加扣分</button>
+        <button data-mnav="contact"><span class="mn-ico">📒</span>聯絡簿</button>
+        <button data-mnav="newquest"><span class="mn-ico">📜</span>發布</button>
+        <button data-mnav="admin"><span class="mn-ico">🛡️</span>執務室</button>
+    </nav>
 
     <!-- 🌟 新增：獨立登記首頁 (含全冠王萌寵漫步牧場 & 快速登記台) -->
     <section id="view-home" class="view show">
@@ -1272,6 +1381,32 @@
             <button id="tabBtnTeachers" class="tab-btn"><i class="bi bi-person-badge"></i> 公會長名冊</button>
         </div>
         <div id="roster-content-students" class="roster-content show">
+            <div class="seat-mode-tabs">
+                <button class="btn sm" id="btnRosterModeSeat"><i class="bi bi-grid-3x3-gap-fill"></i> 座位圖卡</button>
+                <button class="btn sm ghost" id="btnRosterModeList"><i class="bi bi-list-ul"></i> 清單編輯（刪除學生、整批貼上）</button>
+            </div>
+            <!-- 🪑 座位圖卡：拖曳卡片排座位；拖到哪一組的團塊，就自動是第幾組 -->
+            <div id="seatModeWrap">
+                <div class="phone-only-note">📱 排座位建議用平板或電腦，手機螢幕放不下整間教室。</div>
+                <div class="seat-toolbar">
+                    <div class="seat-stepper"><span>組數</span><button data-seat-act="groups-">−</button><b id="seatGroupCount">0</b><button data-seat-act="groups+">＋</button></div>
+                    <div class="seat-stepper"><span>每列幾組</span><button data-seat-act="perRow-">−</button><b id="seatPerRow">3</b><button data-seat-act="perRow+">＋</button></div>
+                    <button class="btn sm ghost" data-seat-act="flip" id="btnSeatFlip"><i class="bi bi-arrow-repeat"></i> 轉向</button>
+                    <button class="btn sm ghost" data-seat-act="autoByGroup" title="把還沒排座位的人，依原本組別、座號排進去"><i class="bi bi-magic"></i> 依組別排入</button>
+                    <button class="btn sm ghost" data-seat-act="autoEven" title="依座號平均分到各組（會改組別）"><i class="bi bi-shuffle"></i> 依座號平均分組</button>
+                    <button class="btn sm secondary" data-seat-act="add"><i class="bi bi-person-plus"></i> 新增學生</button>
+                </div>
+                <div class="seat-hint">👆 拖曳卡片換位置（拖到有人的位子會互換）；點一下卡片可以改座號、姓名、組別。改完會自動存檔。</div>
+                <div id="seatBoard" class="seat-board">
+                    <div class="seat-podium">講台</div>
+                    <div class="seat-blocks" id="seatBlocks"></div>
+                </div>
+                <div class="seat-tray-wrap">
+                    <div class="seat-tray-title">🧺 還沒排座位（拖到上面的空位）</div>
+                    <div class="seat-tray" id="seatTray"></div>
+                </div>
+            </div>
+            <div id="rosterListMode" style="display:none;">
             <div class="roster-grid" id="rosterEditor"></div>
             <div class="actions" style="margin-top:16px; justify-content:space-between; border-top:1px dashed var(--tbl-border); padding-top:12px;">
                 <button class="btn sm secondary" id="btnAddStudentRow"><i class="bi bi-plus-lg"></i> 新增一行</button>
@@ -1289,6 +1424,7 @@
                      <button class="btn" id="btnApplyRoster"><i class="bi bi-check-circle"></i> 儲存變更</button>
                 </div>
             </div>
+            </div>
         </div>
         <div id="roster-content-teachers" class="roster-content">
             <div class="roster-grid" id="teacherEditor"></div>
@@ -1301,6 +1437,7 @@
     <!-- 🌟 新增：公會榮耀統計與戰報分析頁 -->
     <section id="view-stats" class="view">
       <div class="card">
+        <div class="phone-only-note">📱 統計圖表在手機上比較擠，建議用平板或電腦看。</div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; border-bottom:2px dashed var(--tbl-border); padding-bottom:10px;">
           <h2 style="margin:0; border:none; padding:0;"><i class="bi bi-bar-chart-line-fill"></i> 公會榮耀戰報 & 統計中心</h2>
           <span class="muted" style="font-weight:bold;">即時彙整全班委託完勝率、小組積分與萌寵收服數據</span>
@@ -1370,13 +1507,26 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.6.1. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.11.1. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
   </div>
 
-  <div id="settingsModal" class="modal-overlay">
+  <div id="seatEditModal" class="modal-overlay" style="z-index: 10002;">
+    <div class="modal-content" style="max-width: 380px;">
+        <div class="modal-header"><h2 id="seatEditTitle"><i class="bi bi-person-vcard"></i> 編輯冒險者</h2><button class="modal-close-btn">&times;</button></div>
+        <div class="field"><label>座號</label><input type="number" id="seatEditNo" min="1"></div>
+        <div class="field"><label>姓名</label><input type="text" id="seatEditName" maxlength="20"></div>
+        <div class="field"><label>組別（換組會自動移到那一組的空位）</label><select id="seatEditGroup"></select></div>
+        <div class="actions" style="justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button class="btn ghost" id="btnSeatEditCancel">取消</button>
+            <button class="btn" id="btnSeatEditSave"><i class="bi bi-check-circle"></i> 儲存</button>
+        </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal-overlay" style="z-index: 10001;">   <!-- 從執務室打開，要疊在執務室上面 -->
     <div class="modal-content" style="max-width: 400px;">
         <div class="modal-header"><h2><i class="bi bi-palette"></i> 外觀設定</h2><button class="modal-close-btn">&times;</button></div>
         <div class="field" style="margin-bottom: 20px;">
@@ -1431,6 +1581,7 @@
                   
                   <div style="width:1px; height:16px; background:var(--tbl-border); margin:0 2px;"></div>
                   <button class="btn sm" id="btnAdminAttendance" title="點名簿"><i class="bi bi-book"></i> 點名簿</button>
+                  <button class="btn sm ghost" id="btnOpenSettings" title="外觀設定（主題顏色等）"><i class="bi bi-palette"></i> 外觀設定</button>
                   <button class="modal-close-btn">&times;</button>
               </div>
           </div>
@@ -1664,6 +1815,7 @@
                   <button class="toolbox-btn" id="btnOpenDecibel"><i class="bi bi-mic"></i> 分貝偵測</button>
                   <button class="toolbox-btn" id="btnOpenApple"><i class="bi bi-apple" style="color: #ef4444;"></i> 午飯蘋果</button>
                   <button class="toolbox-btn" id="btnOpenBGM"><i class="bi bi-music-note-beamed"></i> 背景音樂</button>
+                  <button class="toolbox-btn" id="btnOpenContactHelper"><i class="bi bi-journal-check" style="color:#16a34a;"></i> 聯絡簿小幫手</button>
                   <button class="toolbox-btn" id="btnOpenMissing"><i class="bi bi-clipboard-x" style="color:#dc2626;"></i> 缺交面板</button>
                   <button class="toolbox-btn" id="btnOpenRecess"><i class="bi bi-backpack"></i> 下課準備</button>
                   <button class="toolbox-btn" id="btnOpenDismissal"><i class="bi bi-door-open"></i> 放學準備</button>
@@ -1677,6 +1829,19 @@
       <div class="toolbox-toggle" id="btnToggleToolbox" title="百寶箱"><i class="bi bi-box-seam-fill"></i></div>
   </div>
   
+  <div id="panelContactHelper" class="tool-window">
+      <div class="tool-header"><span><i class="bi bi-journal-check"></i> 聯絡簿小幫手</span><button class="tool-close">&times;</button></div>
+      <div class="tool-body">
+          <div class="ch-sec-title"><span>📋 座號：缺交作業（所有進行中的作業）</span><small id="chCheckCount"></small></div>
+          <div class="ch-note">寫完、確認聯絡簿有蓋章，就勾左邊的方框 ✅</div>
+          <div class="ch-list" id="chMissingList"></div>
+          <div style="display:flex; gap:1.5cqi; align-items:center; flex-wrap:wrap;">
+              <button class="tool-btn ghost" id="btnChClear"><i class="bi bi-arrow-counterclockwise"></i> 清除勾選</button>
+              <span class="ch-note">勾選只是當下打勾用，關掉這個視窗就會清空，不會改燈號。</span>
+          </div>
+      </div>
+  </div>
+
   <div id="panelMissing" class="tool-window">
       <div class="tool-header"><span><i class="bi bi-clipboard-x"></i> 缺交顯示面板</span><button class="tool-close">&times;</button></div>
       <div class="tool-body">
@@ -1756,11 +1921,11 @@
           <audio id="bgmPlayer" loop preload="none"></audio>
           
           <div id="bgmStatus" class="bgm-status">選一首音樂開始播放</div>
-          <div class="bgm-section-title">🎼 內建音樂</div>
+          <div class="bgm-section-title">🎼 內建音樂（不用網路，一定播得出來）</div>
           <div style="display:flex; flex-direction:column; gap:2cqi;">
-              <button class="tool-btn ghost bgm-track" onclick="window.changeBGM('https://archive.org/download/HeroicAge/Heroic%20Age.mp3', this)"><i class="bi bi-fire"></i> 激昂探險</button>
-              <button class="tool-btn ghost bgm-track" onclick="window.changeBGM('https://archive.org/download/Kevin_MacLeod_-_Relaxing_Piano_Music/Relaxing_Piano_Music.mp3', this)"><i class="bi bi-water"></i> 平靜溫柔</button>
-              <button class="tool-btn ghost bgm-track" onclick="window.changeBGM('https://archive.org/download/Kevin_MacLeod_-_Carefree/Carefree.mp3', this)"><i class="bi bi-emoji-smile"></i> 快樂輕鬆</button>
+              <button class="tool-btn ghost bgm-track" onclick="window.playBuiltinBgm('adventure', this)"><i class="bi bi-fire"></i> 激昂探險</button>
+              <button class="tool-btn ghost bgm-track" onclick="window.playBuiltinBgm('calm', this)"><i class="bi bi-water"></i> 平靜溫柔</button>
+              <button class="tool-btn ghost bgm-track" onclick="window.playBuiltinBgm('happy', this)"><i class="bi bi-emoji-smile"></i> 快樂輕鬆</button>
           </div>
           <div class="bgm-section-title">⭐ 我的音樂</div>
           <div id="bgmCustomList" style="display:flex; flex-direction:column; gap:1.5cqi;"></div>

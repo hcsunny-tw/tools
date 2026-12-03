@@ -67,17 +67,28 @@ function getDefaultQuestDate() { return nextSchoolDayFrom(getTaipeiDateString())
         o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.05);
     }
 
+    // ⭐ 星星音效：Do–Mi–Sol–高音Do 的小鈴鐺琶音＋一點閃亮尾音
+    //    中高音域（523～1047Hz）、柔和的鈴鐺音色、音量適中，並加上低通濾波和限幅，避免刺耳或爆音
     function playStarSound() {
-        const ctx = resumeAudio(); const now = ctx.currentTime;
-        const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
-        o1.type = 'sine'; o1.frequency.setValueAtTime(1318.51, now); 
-        g1.gain.setValueAtTime(0.2, now); g1.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
-        o1.connect(g1); g1.connect(ctx.destination); o1.start(now); o1.stop(now + 0.4);
-        
-        const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
-        o2.type = 'sine'; o2.frequency.setValueAtTime(1567.98, now + 0.1); 
-        g2.gain.setValueAtTime(0.2, now + 0.1); g2.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
-        o2.connect(g2); g2.connect(ctx.destination); o2.start(now + 0.1); o2.stop(now + 0.5);
+        const ctx = resumeAudio(); const t0 = ctx.currentTime + 0.01;
+        const out = ctx.createGain(); out.gain.value = 0.9;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+        const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+        out.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+        // 鈴鐺：基音＋兩個泛音，泛音衰減得比較快，聽起來圓潤不尖
+        const bell = (freq, t, dur, vol) => {
+            [[1, 1, 1], [2, 0.22, 0.55], [3, 0.07, 0.35]].forEach(([mul, amp, lenMul]) => {
+                const o = ctx.createOscillator(), g = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = freq * mul;
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(vol * amp, t + 0.008);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur * lenMul);
+                o.connect(g); g.connect(out); o.start(t); o.stop(t + dur * lenMul + 0.05);
+            });
+        };
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => bell(f, t0 + k * 0.075, 0.75, 0.15));   // Do Mi Sol 高音Do
+        bell(1318.51, t0 + 0.32, 0.55, 0.055);   // 小小的閃亮尾音（很輕）
+        setTimeout(() => { try { out.disconnect(); lp.disconnect(); comp.disconnect(); } catch (e) {} }, 2000);
     }
     window.playStarSound = playStarSound;
     window.playTickSound = playTickSound;
@@ -263,6 +274,7 @@ function getRankHtml(exp) {
             window.stopMeadowLoop();
         }
         if(target) { target.classList.add('show'); renderAll(); }
+        document.querySelectorAll('#mobileNav [data-mnav^="view-"]').forEach(b => b.classList.toggle('on', b.dataset.mnav === id));
     }
 
     function updateSaveStatus(status, message = '') {
@@ -2300,6 +2312,7 @@ function getRankHtml(exp) {
         // 加入這一行：每次重新渲染畫面時，都更新左側常駐欄
         updatePersistentSidebar(); 
         if (window.renderMissingPanel) window.renderMissingPanel();   // 📋 缺交面板開著時跟著更新
+        if (window.renderContactHelper) window.renderContactHelper(); // 📒 聯絡簿小幫手開著時跟著更新
     }
     window.renderAll = renderAll;
 
@@ -3440,6 +3453,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
     });
 
     function renderRosterEditor() {
+        if (window.renderSeatBoard) window.renderSeatBoard();
         const d = document.getElementById('rosterEditor'); d.innerHTML = '';
         data.roster.forEach(s => {
             // ⭐ 編輯名單時加入小組設定
@@ -3503,6 +3517,255 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         div.appendChild(d);
     });
 
+    // ==========================================
+    // 🪑 冒險者名冊・座位圖卡
+    //   ・座位存在每位學生的 s.seat = { g: 第幾組(0 起算), i: 組內第幾格 }，不改 data.roster 的順序
+    //     （作業燈號是照名冊順序存的，順序一動就會亂掉）
+    //   ・坐在第幾組的團塊，就自動是第幾組（s.group）
+    //   ・版面存在 data.settings.seatLayout = { groups:[{cols,rows}], perRow, flipped }
+    //   ・轉向只是換觀看方向（講台在上／在下），座位本身不變
+    // ==========================================
+    const SEAT_MAX_GROUPS = 12;
+    function seatLayout() {
+        if (!data.settings || typeof data.settings !== 'object') data.settings = {};
+        let L = data.settings.seatLayout;
+        if (!L || !Array.isArray(L.groups) || !L.groups.length) {
+            // 第一次：依現有組別建立團塊，每組 2 欄，排數夠坐下該組人數
+            const roster = data.roster || [];
+            const G = Math.max(1, Math.min(SEAT_MAX_GROUPS, ...roster.map(r => r.group || 1)));
+            if (G === 1 && roster.length > 8) {
+                // 還沒分過組：先準備 4 人一組的空團塊，大家先放在下面，由老師決定怎麼排（不偷改組別）
+                const n = Math.min(6, Math.ceil(roster.length / 4));
+                L = { groups: Array.from({ length: n }, () => ({ cols: 2, rows: Math.max(2, Math.ceil(roster.length / n / 2)) })), perRow: Math.min(3, n), flipped: false };
+                data.settings.seatLayout = L;
+            } else {
+                const sizes = Array.from({ length: G }, (_, g) => roster.filter(r => (r.group || 1) === g + 1).length);
+                L = { groups: sizes.map(n => ({ cols: 2, rows: Math.max(2, Math.ceil(n / 2)) })), perRow: Math.min(3, G), flipped: false };
+                data.settings.seatLayout = L;
+                seatAutoByGroup(true);   // 已經分好組：照組別直接排進去（組別不變）
+            }
+            triggerAutoSave();
+        }
+        L.perRow = Math.max(1, Math.min(6, parseInt(L.perRow, 10) || 3));
+        L.groups.forEach(b => { b.cols = Math.max(1, Math.min(6, parseInt(b.cols, 10) || 2)); b.rows = Math.max(1, Math.min(8, parseInt(b.rows, 10) || 2)); });
+        return L;
+    }
+    // 目前每個位子坐誰（重疊、超出範圍的人自動回到「還沒排座位」）
+    function seatOccupancy() {
+        const L = data.settings.seatLayout, occ = new Map();
+        (data.roster || []).forEach((s, idx) => {
+            const st = s.seat;
+            if (!st || typeof st.g !== 'number' || typeof st.i !== 'number') { delete s.seat; return; }
+            const b = L.groups[st.g];
+            if (!b || st.i < 0 || st.i >= b.cols * b.rows || occ.has(`${st.g}:${st.i}`)) { delete s.seat; return; }
+            occ.set(`${st.g}:${st.i}`, idx);
+        });
+        return occ;
+    }
+    function seatPlace(idx, g, i) {
+        const s = data.roster[idx]; if (!s) return;
+        if (g === null) { delete s.seat; return; }
+        s.seat = { g, i }; s.group = g + 1;
+    }
+    function seatFirstEmpty(g, occ) {
+        const b = data.settings.seatLayout.groups[g]; if (!b) return -1;
+        for (let i = 0; i < b.cols * b.rows; i++) if (!occ.has(`${g}:${i}`)) return i;
+        return -1;
+    }
+    // 還沒排座位的人，依原本組別、座號排進去（坐不下就留在下面）
+    function seatAutoByGroup(silent) {
+        const L = data.settings.seatLayout, occ = seatOccupancy();
+        const waiting = (data.roster || []).map((s, idx) => ({ s, idx })).filter(x => !x.s.seat).sort((a, b) => (a.s.no || 0) - (b.s.no || 0));
+        let placed = 0, left = 0;
+        waiting.forEach(({ s, idx }) => {
+            const g = Math.min((s.group || 1) - 1, L.groups.length - 1);
+            const i = seatFirstEmpty(g, occ);
+            if (i < 0) { left++; return; }
+            seatPlace(idx, g, i); occ.set(`${g}:${i}`, idx); placed++;
+        });
+        if (!silent) showToast(left ? `✨ 排入 ${placed} 人；還有 ${left} 人那一組坐不下，請加大團塊或拖到別組` : `✨ 排入 ${placed} 人`);
+    }
+    // 依座號平均分到各組（全部重排、會改組別）
+    function seatAutoEven() {
+        const L = data.settings.seatLayout, G = L.groups.length;
+        const order = (data.roster || []).map((s, idx) => ({ s, idx })).sort((a, b) => (a.s.no || 0) - (b.s.no || 0));
+        const per = Math.ceil(order.length / G);
+        L.groups.forEach(b => { while (b.cols * b.rows < per) b.rows++; });
+        order.forEach(({ s }) => delete s.seat);
+        order.forEach(({ idx }, k) => seatPlace(idx, Math.floor(k / per), k % per));
+        showToast(`🔀 已依座號平均分成 ${G} 組`);
+    }
+    function seatCardHtml(idx) {
+        const s = data.roster[idx];
+        return `<div class="seat-card" data-sidx="${idx}"><span class="sc-no">${escapeHtml(String(s.no))}</span><span class="sc-name">${escapeHtml(s.name || '')}</span></div>`;
+    }
+    window.renderSeatBoard = function () {
+        if (typeof data === 'undefined' || !data || !document.getElementById('seatBlocks')) return;
+        const L = seatLayout(), occ = seatOccupancy();
+        document.getElementById('seatGroupCount').textContent = L.groups.length;
+        document.getElementById('seatPerRow').textContent = L.perRow;
+        const board = document.getElementById('seatBoard');
+        board.classList.toggle('flipped', !!L.flipped);
+        document.getElementById('btnSeatFlip').innerHTML = L.flipped ? '<i class="bi bi-arrow-repeat"></i> 講台在下（老師視角）' : '<i class="bi bi-arrow-repeat"></i> 講台在上（學生視角）';
+        const blocks = document.getElementById('seatBlocks');
+        blocks.style.gridTemplateColumns = `repeat(${L.perRow}, auto)`;
+        blocks.innerHTML = L.groups.map((b, g) => {
+            let cells = '';
+            for (let i = 0; i < b.cols * b.rows; i++) {
+                const who = occ.get(`${g}:${i}`);
+                cells += `<div class="seat-cell" data-g="${g}" data-i="${i}">${who !== undefined ? seatCardHtml(who) : ''}</div>`;
+            }
+            const n = [...occ.keys()].filter(k => k.startsWith(g + ':')).length;
+            return `<div class="seat-block">
+                <div class="seat-block-head"><span>第 ${g + 1} 組 <small style="color:var(--muted);">(${n} 人)</small></span>
+                    <span class="seat-block-size"><button data-seat-act="cols-" data-g="${g}">−</button>${b.cols} 欄<button data-seat-act="cols+" data-g="${g}">＋</button>
+                    <button data-seat-act="rows-" data-g="${g}">−</button>${b.rows} 排<button data-seat-act="rows+" data-g="${g}">＋</button></span></div>
+                <div class="seat-grid" style="grid-template-columns: repeat(${b.cols}, 84px);">${cells}</div>
+            </div>`;
+        }).join('');
+        const tray = (data.roster || []).map((s, idx) => ({ s, idx })).filter(x => !x.s.seat).sort((a, b) => (a.s.no || 0) - (b.s.no || 0));
+        document.getElementById('seatTray').innerHTML = tray.length ? tray.map(x => seatCardHtml(x.idx)).join('') : '<span class="seat-tray-empty">大家都有座位了 🎉</span>';
+    };
+    function seatChanged() { triggerAutoSave(); window.renderSeatBoard(); }
+
+    // 工具列與團塊大小
+    document.getElementById('seatModeWrap').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-seat-act]'); if (!btn) return;
+        const L = seatLayout(), act = btn.dataset.seatAct, g = parseInt(btn.dataset.g, 10);
+        if (act === 'groups+') { if (L.groups.length >= SEAT_MAX_GROUPS) return; const last = L.groups[L.groups.length - 1] || { cols: 2, rows: 2 }; L.groups.push({ cols: last.cols, rows: last.rows }); }
+        else if (act === 'groups-') {
+            if (L.groups.length <= 1) return;
+            const gi = L.groups.length - 1, n = (data.roster || []).filter(s => s.seat && s.seat.g === gi).length;
+            if (n && !confirm(`第 ${gi + 1} 組還有 ${n} 人，拿掉後他們會回到「還沒排座位」，確定嗎？`)) return;
+            (data.roster || []).forEach(s => { if (s.seat && s.seat.g === gi) delete s.seat; });
+            L.groups.pop();
+        }
+        else if (act === 'perRow+') L.perRow = Math.min(6, L.perRow + 1);
+        else if (act === 'perRow-') L.perRow = Math.max(1, L.perRow - 1);
+        else if (act === 'flip') L.flipped = !L.flipped;
+        else if (act === 'autoByGroup') seatAutoByGroup(false);
+        else if (act === 'autoEven') { if (!confirm('依座號平均分到各組，會重排全部座位、也會改大家的組別，確定嗎？')) return; seatAutoEven(); }
+        else if (act === 'add') { openSeatEdit(null); return; }
+        else if (/^(cols|rows)[+-]$/.test(act) && L.groups[g]) {
+            const b = L.groups[g], key = act.slice(0, 4), dir = act.endsWith('+') ? 1 : -1;
+            const next = Math.max(1, Math.min(key === 'cols' ? 6 : 8, b[key] + dir));
+            if (next === b[key]) return;
+            // 縮小時，原本坐在外面的人回到「還沒排座位」；維持每個人「第幾排第幾欄」
+            const pos = (data.roster || []).filter(s => s.seat && s.seat.g === g).map(s => ({ s, r: Math.floor(s.seat.i / b.cols), c: s.seat.i % b.cols }));
+            b[key] = next;
+            let out = 0;
+            pos.forEach(({ s, r, c }) => { if (r >= b.rows || c >= b.cols) { delete s.seat; out++; } else s.seat.i = r * b.cols + c; });
+            if (out) showToast(`${out} 人回到「還沒排座位」`);
+        }
+        seatChanged();
+    });
+
+    // 拖曳（滑鼠、平板手指都可以）：拖到空位＝移過去；拖到有人的位子＝互換；拖到下面＝取消座位；沒移動＝點一下編輯
+    let seatDrag = null;
+    document.getElementById('seatModeWrap').addEventListener('pointerdown', (e) => {
+        const card = e.target.closest('.seat-card'); if (!card || e.button > 0) return;
+        seatDrag = { idx: parseInt(card.dataset.sidx, 10), card, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, ghost: null, hover: null, scrollT: null };
+        card.setPointerCapture && card.setPointerCapture(e.pointerId);
+    });
+    document.addEventListener('pointermove', (e) => {
+        if (!seatDrag) return;
+        if (!seatDrag.ghost) {
+            if (Math.hypot(e.clientX - seatDrag.x, e.clientY - seatDrag.y) < 6) return;
+            const gh = seatDrag.card.cloneNode(true); gh.classList.add('seat-ghost'); gh.style.transform = 'translate(-50%, -50%) scale(1.08)';
+            document.body.appendChild(gh); seatDrag.ghost = gh; seatDrag.card.classList.add('dragging-src');
+        }
+        e.preventDefault();
+        seatDrag.lx = e.clientX; seatDrag.ly = e.clientY;
+        seatDrag.ghost.style.left = e.clientX + 'px'; seatDrag.ghost.style.top = e.clientY + 'px';
+        // 拖到畫面上下邊緣時自動捲動（座位表比螢幕高時也拖得到）
+        if (!seatDrag.scrollT) seatDrag.scrollT = setInterval(() => {
+            if (!seatDrag) return;
+            const edge = 70, y = seatDrag.ly, H = window.innerHeight;
+            const dy = y < edge ? -Math.ceil((edge - y) / 4) : (y > H - edge ? Math.ceil((y - (H - edge)) / 4) : 0);
+            if (dy) (document.scrollingElement || document.documentElement).scrollBy(0, dy);
+        }, 30);
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const tgt = under && (under.closest('.seat-cell') || under.closest('.seat-tray'));
+        if (seatDrag.hover !== tgt) { seatDrag.hover && seatDrag.hover.classList.remove('drop-hover'); tgt && tgt.classList.add('drop-hover'); seatDrag.hover = tgt; }
+    });
+    function endSeatDrag(e, cancelled) {
+        if (!seatDrag) return;
+        const d = seatDrag; seatDrag = null;
+        clearInterval(d.scrollT);
+        d.hover && d.hover.classList.remove('drop-hover');
+        if (!d.ghost) { if (!cancelled) openSeatEdit(d.idx); return; }   // 沒拖動＝點一下
+        d.ghost.remove(); d.card.classList.remove('dragging-src');
+        if (cancelled) return;
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const cell = under && under.closest('.seat-cell'), tray = under && under.closest('.seat-tray');
+        const me = data.roster[d.idx]; if (!me) return;
+        if (cell) {
+            const g = parseInt(cell.dataset.g, 10), i = parseInt(cell.dataset.i, 10);
+            const occ = seatOccupancy(), other = occ.get(`${g}:${i}`);
+            if (other === d.idx) return;
+            const from = me.seat ? { ...me.seat } : null;
+            if (other !== undefined) { if (from) seatPlace(other, from.g, from.i); else seatPlace(other, null); }
+            seatPlace(d.idx, g, i);
+            seatChanged();
+        } else if (tray && me.seat) { seatPlace(d.idx, null); seatChanged(); }
+    }
+    document.addEventListener('pointerup', (e) => endSeatDrag(e, false));
+    document.addEventListener('pointercancel', (e) => endSeatDrag(e, true));
+
+    // 點卡片：改座號、姓名、組別；也用來新增學生
+    let seatEditIdx = null;
+    function openSeatEdit(idx) {
+        const L = seatLayout();
+        seatEditIdx = idx;
+        const s = idx === null ? null : data.roster[idx];
+        document.getElementById('seatEditTitle').innerHTML = s ? '<i class="bi bi-person-vcard"></i> 編輯冒險者' : '<i class="bi bi-person-plus"></i> 新增冒險者';
+        document.getElementById('seatEditNo').value = s ? s.no : (Math.max(0, ...(data.roster || []).map(r => r.no || 0)) + 1);
+        document.getElementById('seatEditName').value = s ? s.name : '';
+        const cur = s && s.seat ? s.seat.g : -1;
+        document.getElementById('seatEditGroup').innerHTML = `<option value="-1">還沒排座位</option>` + L.groups.map((b, g) => `<option value="${g}">第 ${g + 1} 組</option>`).join('');
+        document.getElementById('seatEditGroup').value = String(cur);
+        document.getElementById('seatEditModal').classList.add('show');
+        setTimeout(() => document.getElementById('seatEditName').focus(), 50);
+    }
+    document.getElementById('btnSeatEditCancel').onclick = () => document.getElementById('seatEditModal').classList.remove('show');
+    document.getElementById('btnSeatEditSave').onclick = () => {
+        const no = parseInt(document.getElementById('seatEditNo').value, 10);
+        const name = document.getElementById('seatEditName').value.trim();
+        const g = parseInt(document.getElementById('seatEditGroup').value, 10);
+        if (!no || no < 1) { showToast('⚠️ 請輸入座號'); return; }
+        if (!name) { showToast('⚠️ 請輸入姓名'); return; }
+        if ((data.roster || []).some((r, k) => k !== seatEditIdx && r.no === no)) { showToast(`⚠️ 座號 ${no} 已經有人了`); return; }
+        let idx = seatEditIdx;
+        if (idx === null) {   // 新增：加在名冊最後面（不會打亂現有學生的作業紀錄）
+            data.roster.push({ no, name, group: g >= 0 ? g + 1 : 1, exp: 0, coins: 0, maxExp: 0, pets: [], activePet: null });
+            idx = data.roster.length - 1;
+        } else { data.roster[idx].no = no; data.roster[idx].name = name; }
+        const s = data.roster[idx];
+        if (g < 0) seatPlace(idx, null);
+        else if (!s.seat || s.seat.g !== g) {
+            const occ = seatOccupancy(), i = seatFirstEmpty(g, occ);
+            if (i < 0) showToast(`⚠️ 第 ${g + 1} 組沒有空位了，先加大團塊，或拖到別的位子`);
+            else seatPlace(idx, g, i);
+        }
+        document.getElementById('seatEditModal').classList.remove('show');
+        seatChanged();
+        if (typeof renderAll === 'function') renderAll();
+        showToast(seatEditIdx === null ? `✅ 已新增 ${no} 號 ${name}` : `✅ 已更新 ${no} 號 ${name}`);
+    };
+    document.getElementById('seatEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('btnSeatEditSave').click(); });
+
+    // 座位圖卡 ↔ 清單編輯
+    function setRosterMode(mode) {
+        const seat = mode === 'seat';
+        document.getElementById('seatModeWrap').style.display = seat ? '' : 'none';
+        document.getElementById('rosterListMode').style.display = seat ? 'none' : '';
+        document.getElementById('btnRosterModeSeat').className = seat ? 'btn sm' : 'btn sm ghost';
+        document.getElementById('btnRosterModeList').className = seat ? 'btn sm ghost' : 'btn sm';
+        if (seat) window.renderSeatBoard(); else renderRosterEditor();
+    }
+    document.getElementById('btnRosterModeSeat').onclick = () => setRosterMode('seat');
+    document.getElementById('btnRosterModeList').onclick = () => setRosterMode('list');
+
     document.getElementById('btnApplyRoster').addEventListener('click', () => {
         const r = [];
         document.querySelectorAll('.roster-item').forEach(d => {
@@ -3511,7 +3774,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
             const group = parseInt(d.querySelector('.roster-group-input').value) || 1;
             if(no && name) {
                 const existing = data.roster.find(x => x.no === no && x.name === name);
-                r.push({ no, name, group, exp: existing ? existing.exp : 0, coins: existing ? existing.coins : 0, maxExp: existing ? existing.maxExp : 0, pets: existing && Array.isArray(existing.pets) ? existing.pets : [], activePet: existing ? (existing.activePet || null) : null });
+                r.push({ no, name, group, exp: existing ? existing.exp : 0, coins: existing ? existing.coins : 0, maxExp: existing ? existing.maxExp : 0, pets: existing && Array.isArray(existing.pets) ? existing.pets : [], activePet: existing ? (existing.activePet || null) : null, ...((existing && existing.seat && existing.seat.g + 1 === group) ? { seat: existing.seat } : {}) });
             }
         });
         data.roster = r; triggerAutoSave(); showToast("✅ 名單已更新");
@@ -4332,7 +4595,7 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     // ============================================================
     // 🧰 工具視窗管理：觸控/滑鼠/觸控筆拖曳、記住位置、放大投影、Esc 關閉
     // ============================================================
-    const TOOL_IDS = ['panelRecess', 'panelDismissal', 'panelMarquee', 'panelTimer', 'panelStopwatch', 'panelNumDice', 'panelAlphaDice', 'panelDraw', 'panelDecibel', 'panelBGM', 'panelApple', 'panelHgTimer', 'panelMissing'];
+    const TOOL_IDS = ['panelRecess', 'panelDismissal', 'panelMarquee', 'panelTimer', 'panelStopwatch', 'panelNumDice', 'panelAlphaDice', 'panelDraw', 'panelDecibel', 'panelBGM', 'panelApple', 'panelHgTimer', 'panelMissing', 'panelContactHelper'];
     const TOOL_POS_KEY = 'hwToolPositions';
     function loadToolPositions() { try { return JSON.parse(localStorage.getItem(TOOL_POS_KEY) || '{}') || {}; } catch (e) { return {}; } }
     function saveToolPosition(id, left, top) {
@@ -4559,6 +4822,51 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     };
 
     document.getElementById('btnOpenMissing').onclick = () => { openTool('panelMissing'); window.renderMissingPanel(); };
+
+    // ==========================================
+    // 📒 聯絡簿小幫手：一人一行「座號：缺交作業名稱」（所有進行中的作業），方便寫聯絡簿；
+    //    每行前面的勾選框 = 聯絡簿已蓋章（只存在這個視窗裡，關掉就清空，不改燈號、不存檔）
+    // ==========================================
+    let chStamped = new Set();   // 已勾選的學生 index
+    window.renderContactHelper = function () {
+        const win = document.getElementById('panelContactHelper');
+        if (!win || !win.classList.contains('show') || typeof data === 'undefined' || !data) return;
+        const listEl = document.getElementById('chMissingList');
+        // 每位學生 → 他未交的作業名稱（作業依日期由舊到新）
+        const byStu = new Map();
+        missActiveAssignments().slice().reverse().forEach(a => {
+            missPendingOf(a).grey.forEach(i => {
+                if (!byStu.has(i)) byStu.set(i, []);
+                byStu.get(i).push(missLabel(a));
+            });
+        });
+        chStamped.forEach(i => { if (!byStu.has(i)) chStamped.delete(i); });   // 已經補交的人，勾選自動拿掉
+        const seats = [...byStu.keys()].sort(missSeatSort);
+        listEl.innerHTML = seats.length
+            ? seats.map(i => `<label class="ch-stu ${chStamped.has(i) ? 'on' : ''}"><input type="checkbox" data-sidx="${i}" ${chStamped.has(i) ? 'checked' : ''}><span class="ch-stu-no">${escapeHtml(String(missSeatNo(i)))}：</span><span class="ch-stu-tasks">${byStu.get(i).map(t => escapeHtml(t)).join('、')}</span></label>`).join('')
+            : '<div class="miss-none">🎉 目前沒有人缺交！</div>';
+        document.getElementById('chCheckCount').innerText = seats.length ? `已確認 ${seats.filter(i => chStamped.has(i)).length} / ${seats.length}` : '';
+    };
+    // 📱 手機快速模式：下方導覽列
+    document.getElementById('mobileNav')?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mnav]'); if (!b) return;
+        const t = b.dataset.mnav;
+        document.querySelectorAll('.tool-window.show').forEach(w => w.classList.remove('show'));   // 先關掉開著的小工具
+        if (t === 'contact') { document.getElementById('btnOpenContactHelper').click(); return; }
+        if (t === 'newquest') { document.getElementById('btnOpenNewQuestWindowSidebar').click(); return; }
+        if (t === 'admin') { document.getElementById('userEmailDisplay').click(); return; }
+        window.switchView(t);
+        window.scrollTo({ top: 0 });
+    });
+    document.getElementById('btnOpenContactHelper').onclick = () => { chStamped = new Set(); openTool('panelContactHelper'); window.renderContactHelper(); };
+    document.getElementById('chMissingList').addEventListener('change', e => {
+        const cb = e.target.closest('input[type="checkbox"]'); if (!cb) return;
+        const i = parseInt(cb.dataset.sidx, 10); if (isNaN(i)) return;
+        if (cb.checked) chStamped.add(i); else chStamped.delete(i);
+        window.renderContactHelper();
+    });
+    document.getElementById('btnChClear').onclick = () => { chStamped = new Set(); window.renderContactHelper(); };
+    document.querySelector('#panelContactHelper .tool-close').addEventListener('click', () => { chStamped = new Set(); });
     document.getElementById('missPickBar').addEventListener('click', e => {
         const b = e.target.closest('.miss-pick'); if (!b) return;
         const id = b.dataset.aid;
@@ -4684,10 +4992,95 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     let bgmCurrentName = '';
     let bgmLoadTimer = null;
     let bgmLocalUrl = null;
+
+    // 🎹 內建音樂：用瀏覽器即時「演奏」出來（Web Audio），不用下載檔案，所以不會載入失敗、也不受學校網路影響
+    const bgmSynth = (() => {
+        const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);   // MIDI 音高 → 頻率
+        const STYLES = {
+            // 激昂探險：C–G–Am–F，8 分音符琶音＋低音＋輕快節拍
+            adventure: { bpm: 112, chords: [[48, 60, 64, 67], [43, 59, 62, 67], [45, 60, 64, 69], [41, 60, 65, 69]], arp: 'up8', lead: 'triangle', bass: true, hat: true, pad: false },
+            // 平靜溫柔：C–Am–F–G，慢速分解和弦＋柔和長音
+            calm: { bpm: 66, chords: [[48, 60, 64, 67, 72], [45, 57, 60, 64, 69], [41, 57, 60, 65, 69], [43, 55, 59, 62, 67]], arp: 'wave4', lead: 'sine', bass: false, hat: false, pad: true },
+            // 快樂輕鬆：G–Em–C–D，五聲音階小旋律
+            happy: { bpm: 100, chords: [[43, 59, 62, 67], [40, 59, 64, 67], [36, 60, 64, 67], [38, 57, 62, 66]], arp: 'melody', lead: 'triangle', bass: true, hat: true, pad: false },
+        };
+        const PENTA = [67, 69, 71, 74, 76, 79, 81];   // G 大調五聲音階
+        let ctx = null, master = null, timer = null, style = null, nextTime = 0, step = 0, melodyIdx = 3, vol = 0.4;
+        function ensureCtx() {
+            if (!ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                ctx = new AC();
+                master = ctx.createGain(); master.gain.value = vol * 0.5; master.connect(ctx.destination);
+            }
+            if (ctx.state === 'suspended') ctx.resume();
+            return ctx;
+        }
+        function tone(freq, t, dur, type, gain, attack = 0.01) {
+            const o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = type; o.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(gain, t + attack);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+        }
+        function hat(t) {
+            const len = Math.floor(ctx.sampleRate * 0.04), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+            const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+            src.buffer = buf; f.type = 'highpass'; f.frequency.value = 7000; g.gain.value = 0.05;
+            src.connect(f); f.connect(g); g.connect(master); src.start(t);
+        }
+        function scheduleStep(st, t) {
+            const S = STYLES[st], beat = 60 / S.bpm, eighth = beat / 2;
+            const bar = Math.floor(step / 8) % S.chords.length, pos = step % 8, ch = S.chords[bar];
+            if (S.bass && (pos === 0 || pos === 4)) tone(NOTE(ch[0]), t, beat * 1.8, 'triangle', 0.22);
+            if (S.pad && pos === 0) { ch.slice(1, 4).forEach(n => tone(NOTE(n), t, beat * 4.2, 'sine', 0.05, 0.8)); tone(NOTE(ch[0]), t, beat * 4.2, 'sine', 0.08, 0.8); }
+            if (S.hat && pos % 2 === 1) hat(t);
+            if (S.arp === 'up8') {
+                const notes = ch.slice(1); tone(NOTE(notes[pos % notes.length] + (pos >= 4 ? 12 : 0)), t, eighth * 0.9, S.lead, 0.07);
+            } else if (S.arp === 'wave4') {
+                if (pos % 2 === 0) { const seq = [1, 2, 3, 4, 3, 2, 1, 2]; const n = ch[seq[(pos / 2 + (bar % 2) * 4) % seq.length]] || ch[1]; tone(NOTE(n), t, beat * 2.2, S.lead, 0.09, 0.03); }
+            } else if (S.arp === 'melody') {
+                if (pos === 0 || Math.random() < 0.7) {
+                    melodyIdx = Math.max(0, Math.min(PENTA.length - 1, melodyIdx + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+                    tone(NOTE(PENTA[melodyIdx]), t, eighth * (pos % 4 === 3 ? 1.8 : 0.9), S.lead, 0.08);
+                }
+                if (pos === 2 || pos === 6) ch.slice(1).forEach(n => tone(NOTE(n), t, eighth * 0.6, 'sine', 0.025));
+            }
+            return eighth;
+        }
+        function tick() {
+            if (!ctx || !style) return;
+            while (nextTime < ctx.currentTime + 0.25) { nextTime += scheduleStep(style, nextTime); step++; }
+        }
+        return {
+            start(st) {
+                if (!STYLES[st] || !ensureCtx()) return false;
+                this.stop(); style = st; step = 0; melodyIdx = 3; nextTime = ctx.currentTime + 0.08;
+                master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(vol * 0.5, ctx.currentTime);
+                tick(); timer = setInterval(tick, 60);
+                return true;
+            },
+            stop() {
+                clearInterval(timer); timer = null; style = null;
+                if (ctx && master) {   // 讓已經排好的音很快淡出
+                    const now = ctx.currentTime;
+                    master.gain.cancelScheduledValues(now); master.gain.setValueAtTime(master.gain.value, now); master.gain.linearRampToValueAtTime(0.0001, now + 0.15);
+                    const old = master; master = ctx.createGain(); master.gain.value = vol * 0.5; master.connect(ctx.destination);
+                    setTimeout(() => { try { old.disconnect(); } catch (e) {} }, 400);
+                }
+            },
+            setVolume(v) { vol = Number(v) || 0; if (ctx && master) master.gain.setTargetAtTime(vol * 0.5, ctx.currentTime, 0.05); },
+            get playing() { return !!style; },
+        };
+    })();
+    let bgmSynthStyle = null;   // 目前選的內建音樂（暫停時也記得）
     
     if (bgmVol) {
         bgmVol.addEventListener('input', (e) => {
             if (bgmPlayer) bgmPlayer.volume = e.target.value;
+            bgmSynth.setVolume(e.target.value);
         });
     }
 
@@ -4700,7 +5093,7 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
 
     function updateBgmUI() {
         if (!bgmPlayer || !btnPlayBGM) return;
-        if (!bgmPlayer.paused && bgmPlayer.currentTime > 0) {
+        if (bgmSynth.playing || (!bgmPlayer.paused && bgmPlayer.currentTime > 0)) {
             btnPlayBGM.innerHTML = '<i class="bi bi-pause-fill"></i> 暫停';
             btnPlayBGM.style.background = 'var(--accent)'; 
         } else {
@@ -4732,8 +5125,19 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
         return { url };
     }
 
+    window.playBuiltinBgm = function (styleKey, btn) {
+        if (bgmPlayer) { clearTimeout(bgmLoadTimer); bgmPlayer.pause(); bgmPlayer.removeAttribute('src'); bgmPlayer.load(); }
+        bgmCurrentName = btn ? btn.textContent.trim() : '內建音樂';
+        if (bgmVol) bgmSynth.setVolume(bgmVol.value);
+        if (!bgmSynth.start(styleKey)) { setBgmStatus('❌ 這個瀏覽器不支援內建音樂，請改用「播放電腦裡的檔案」', true); return; }
+        bgmSynthStyle = styleKey;
+        setBgmStatus(`🎶 正在播放「${bgmCurrentName}」（內建音樂，不需要網路）`);
+        highlightBgmTrack(btn); updateBgmUI();
+    };
+
     window.changeBGM = function(url, btn, name) {
         if (!bgmPlayer) return;
+        bgmSynth.stop(); bgmSynthStyle = null;
         const norm = normalizeAudioUrl(url);
         if (!norm.url && !String(url).startsWith('blob:')) { setBgmStatus('❌ ' + (norm.error || '網址不正確'), true); showToast('⚠️ ' + (norm.error || '網址不正確')); return; }
         const playUrl = String(url).startsWith('blob:') ? url : norm.url;
@@ -4816,6 +5220,12 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     });
 
     btnPlayBGM.addEventListener('click', () => {
+        if (bgmSynthStyle) {   // 內建音樂：暫停／繼續
+            if (bgmSynth.playing) { bgmSynth.stop(); setBgmStatus(`⏸️ 已暫停「${bgmCurrentName}」`); }
+            else { bgmSynth.start(bgmSynthStyle); setBgmStatus(`🎶 正在播放「${bgmCurrentName}」（內建音樂，不需要網路）`); }
+            updateBgmUI();
+            return;
+        }
         if (bgmPlayer) {
             if (!bgmPlayer.getAttribute('src')) {
                 const firstSongBtn = document.querySelector('#panelBGM .bgm-track');
@@ -4845,6 +5255,11 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     }
 
     btnStopBGM.addEventListener('click', () => {
+        if (bgmSynthStyle) {
+            bgmSynth.stop(); bgmSynthStyle = null; updateBgmUI();
+            if (bgmCurrentName) setBgmStatus(`⏹️ 已停止「${bgmCurrentName}」`);
+            return;
+        }
         if (bgmPlayer) {
             bgmPlayer.pause();
             bgmPlayer.currentTime = 0; 
