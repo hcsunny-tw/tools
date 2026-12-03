@@ -3742,6 +3742,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         else if (act === 'autoByGroup') seatAutoByGroup(false);
         else if (act === 'autoEven') { if (!confirm('依座號平均分到各組，會重排全部座位、也會改大家的組別，確定嗎？')) return; seatAutoEven(); }
         else if (act === 'add') { openSeatEdit(null); return; }
+        else if (act === 'print') { printSeatChart(); return; }
         else if (/^(cols|rows)[+-]$/.test(act) && L.groups[g]) {
             const b = L.groups[g], key = act.slice(0, 4), dir = act.endsWith('+') ? 1 : -1;
             const next = Math.max(1, Math.min(key === 'cols' ? 6 : 8, b[key] + dir));
@@ -3755,6 +3756,87 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         }
         seatChanged();
     });
+
+    // 🖨️ 列印座位表：A4 橫向兩頁 —— 第 1 頁學生視角（講台在上，貼教室）、第 2 頁老師視角（講台在下，放講桌）
+    function printSeatChart() {
+        const L = seatLayout(), occ = seatOccupancy();
+        const saved = (data.settings.seatPrintTitle || '').trim();
+        const title = prompt('座位表的標題（例如：五年三班 座位表）', saved || '座位表');
+        if (title === null) return;
+        const t = title.trim() || '座位表';
+        if (t !== saved) { data.settings.seatPrintTitle = t; triggerAutoSave(); }
+        const isRows = L.mode === 'rows', per = L.perRow, G = L.groups.length;
+        // 依座位數決定卡片大小，讓整張座位表放進一頁 A4 橫向（可用約 277 × 165 mm）
+        let totalCols = 0, totalRows = 0;
+        for (let r = 0; r * per < G; r++) {
+            const row = L.groups.slice(r * per, r * per + per);
+            totalCols = Math.max(totalCols, row.reduce((a, b) => a + b.cols, 0));
+            totalRows += Math.max(...row.map(b => b.rows));
+        }
+        const blockRows = Math.ceil(G / per);
+        const gapW = (Math.min(per, G) - 1) * (isRows ? 5 : 7) + Math.min(per, G) * (isRows ? 1 : 5);
+        const gapH = blockRows * (isRows ? 9 : 14) + (blockRows - 1) * 5;
+        const cardW = Math.max(16, Math.min(42, (270 - gapW) / totalCols - 1.5));
+        const cardH = Math.max(10, Math.min(24, (150 - gapH) / totalRows - 1.5));
+        const fs = Math.max(8, Math.min(15, cardH * 0.62));
+        const blockHtml = (flipped) => L.groups.map((b, g) => {
+            let cells = '';
+            for (let i = 0; i < b.cols * b.rows; i++) {
+                const who = occ.get(`${g}:${i}`), s = who !== undefined ? data.roster[who] : null;
+                cells += s ? `<div class="pc"><b>${escapeHtml(String(s.no))}</b><span>${escapeHtml(s.name || '')}</span></div>` : '<div class="pc empty"></div>';
+            }
+            return `<div class="pb"><div class="ph">第 ${escapeHtml(String(blockNo(g)))} 組</div><div class="pg" style="grid-template-columns: repeat(${b.cols}, ${cardW}mm);">${cells}</div></div>`;
+        }).join('');
+        const page = (flipped) => `<section class="page ${flipped ? 'flipped' : ''}">
+            <div class="ttl"><h1 contenteditable="true">${escapeHtml(t)}</h1><div class="sub">${flipped ? '老師視角（講台在下）' : '學生視角（講台在上）'}・${escapeHtml(getTaipeiDateString())}</div></div>
+            <div class="board"><div class="podium">講 台</div><div class="blocks" style="grid-template-columns: repeat(${per}, auto);">${blockHtml(flipped)}</div></div>
+        </section>`;
+        const unseated = (data.roster || []).filter(s => !s.seat).sort((a, b) => (a.no || 0) - (b.no || 0));
+        const note = unseated.length ? `<div class="note">還沒排座位：${unseated.map(s => `${escapeHtml(String(s.no))} ${escapeHtml(s.name || '')}`).join('、')}</div>` : '';
+        const w = window.open('', '_blank');
+        if (!w) { showToast('⚠️ 瀏覽器擋住了新視窗，請允許彈出視窗後再按一次'); return; }
+        w.document.write(`<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><title>${escapeHtml(t)}</title>
+            <style>
+              @page { size: A4 landscape; margin: 10mm; }
+              * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              body { font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; margin: 0; color: #222; background: #eee; }
+              .bar { position: sticky; top: 0; background: #fff; padding: 10px 16px; border-bottom: 1px solid #ccc; display: flex; gap: 12px; align-items: center; z-index: 5; }
+              .bar button { padding: 8px 18px; font-size: 15px; font-weight: 700; border-radius: 8px; border: none; background: #8b4513; color: #fff; cursor: pointer; }
+              .bar span { color: #666; font-size: 13px; }
+              .page { width: 277mm; height: 190mm; margin: 10mm auto; background: #fff; padding: 6mm 4mm; display: flex; flex-direction: column; box-shadow: 0 2px 10px rgba(0,0,0,.15); overflow: hidden; }
+              .ttl { text-align: center; margin-bottom: 3mm; }
+              .ttl h1 { font-size: 22pt; margin: 0; outline: none; }
+              .sub { font-size: 10pt; color: #666; margin-top: 1mm; }
+              .board { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4mm; }
+              .page.flipped .board { flex-direction: column-reverse; justify-content: flex-end; }
+              .podium { border: 2px solid #5b3a29; background: #f3e3d3; font-weight: 900; font-size: 12pt; letter-spacing: 6px; padding: 1.5mm 16mm; border-radius: 3mm; }
+              .blocks { display: grid; gap: 5mm ${isRows ? 5 : 7}mm; justify-content: center; align-items: start; }
+              .page.flipped .blocks { transform: rotate(180deg); }
+              .pb { ${isRows ? '' : 'border: 1.5px solid #b08a63; border-radius: 3mm; padding: 2mm 2.5mm;'} display: flex; flex-direction: column; align-items: center; }
+              .page.flipped .pb { flex-direction: column-reverse; }
+              .ph { font-size: 10pt; font-weight: 900; color: #8b4513; margin: 0.5mm 0 1.5mm; }
+              .page.flipped .ph { transform: rotate(180deg); margin: 1.5mm 0 0.5mm; }
+              .pg { display: grid; gap: 1.5mm; }
+              .pc { height: ${cardH.toFixed(1)}mm; border: 1.5px solid #555; border-radius: 2mm; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; overflow: hidden; background: #fffdf8; }
+              .page.flipped .pc { transform: rotate(180deg); }
+              .pc b { font-size: ${(fs * 0.85).toFixed(1)}pt; color: #8b4513; }
+              .pc span { font-size: ${fs.toFixed(1)}pt; font-weight: 700; white-space: nowrap; }
+              .pc.empty { border-style: dashed; border-color: #bbb; background: transparent; }
+              .note { font-size: 9pt; color: #666; text-align: center; margin-top: 2mm; }
+              @media print {
+                body { background: #fff; }
+                .bar { display: none; }
+                .page { margin: 0; box-shadow: none; page-break-after: always; break-after: page; width: auto; height: 188mm; }
+                .page:last-of-type { page-break-after: auto; break-after: auto; }
+              }
+            </style></head><body>
+            <div class="bar"><button onclick="window.print()">🖨️ 列印</button><span>第 1 頁學生視角（貼教室）、第 2 頁老師視角（放講桌）；A4 橫向。標題可以直接點一下修改。</span></div>
+            ${page(false).replace('</section>', note + '</section>')}
+            ${page(true)}
+            </body></html>`);
+        w.document.close();
+        setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 500);
+    }
 
     // 🔢 直接輸入組號：和別組重複就兩組互換號碼
     document.getElementById('seatModeWrap').addEventListener('change', (e) => {
