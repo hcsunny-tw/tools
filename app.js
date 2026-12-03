@@ -3546,9 +3546,74 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
             }
             triggerAutoSave();
         }
-        L.perRow = Math.max(1, Math.min(6, parseInt(L.perRow, 10) || 3));
-        L.groups.forEach(b => { b.cols = Math.max(1, Math.min(6, parseInt(b.cols, 10) || 2)); b.rows = Math.max(1, Math.min(8, parseInt(b.rows, 10) || 2)); });
+        if (L.mode !== 'rows') L.mode = 'cluster';
+        if (L.mode === 'rows') {   // 一排一排：每一直行是一組，全部直行一樣長、排成一列
+            const R = Math.max(1, Math.min(10, parseInt(L.rowsPerCol, 10) || (L.groups[0] && L.groups[0].rows) || 5));
+            L.rowsPerCol = R;
+            L.groups.forEach(b => { b.cols = 1; b.rows = R; });
+            L.perRow = L.groups.length;
+        }
+        L.perRow = Math.max(1, Math.min(L.mode === 'rows' ? SEAT_MAX_GROUPS : 6, parseInt(L.perRow, 10) || 3));
+        L.groups.forEach((b, g) => {
+            b.cols = Math.max(1, Math.min(6, parseInt(b.cols, 10) || 2)); b.rows = Math.max(1, Math.min(10, parseInt(b.rows, 10) || 2));
+            b.no = parseInt(b.no, 10) || (g + 1);   // 🔢 這一團是第幾組（可以改）
+        });
+        if (!['left', 'right', 'custom'].includes(L.firstSide)) L.firstSide = 'left';
         return L;
+    }
+    // 🔀 版型切換：小組團塊 ↔ 一排一排；兩種版型的座位各自記住（存在 data.settings.seatStash 和 s.seatStash）
+    function seatSwitchMode(mode) {
+        const L = seatLayout(); if (L.mode === mode) return;
+        const st = data.settings.seatStash = data.settings.seatStash || {};
+        st[L.mode] = JSON.parse(JSON.stringify(L));
+        (data.roster || []).forEach(s => {
+            s.seatStash = s.seatStash || {};
+            if (s.seat) s.seatStash[L.mode] = { ...s.seat }; else delete s.seatStash[L.mode];
+            delete s.seat;
+        });
+        let N;
+        if (st[mode] && Array.isArray(st[mode].groups) && st[mode].groups.length) {
+            N = st[mode];
+            (data.roster || []).forEach(s => { if (s.seatStash && s.seatStash[mode]) s.seat = { ...s.seatStash[mode] }; });
+        } else if (mode === 'rows') {
+            // 第一次用「一排一排」：直行數 = 現在的組數（至少 4、最多 8），每行坐得下；照現在的組別排進去
+            const roster = data.roster || [];
+            const C = Math.max(4, Math.min(8, L.groups.length));
+            const R = Math.max(4, Math.ceil(roster.length / C));
+            const nos = L.groups.map(b => parseInt(b.no, 10)).filter(Boolean);
+            N = { mode: 'rows', rowsPerCol: R, perRow: C, flipped: L.flipped, firstSide: L.firstSide,
+                  groups: Array.from({ length: C }, (_, g) => ({ cols: 1, rows: R, no: nos[g] || g + 1 })) };
+        } else {
+            N = { mode: 'cluster', perRow: 3, flipped: L.flipped, firstSide: L.firstSide,
+                  groups: L.groups.map((b, g) => ({ cols: 2, rows: 3, no: b.no })) };
+        }
+        N.mode = mode;
+        data.settings.seatLayout = N;
+        seatLayout();
+        if (!st[mode]) { if (N.firstSide !== 'custom') seatRenumberQuiet(N.firstSide); seatAutoByGroup(true); }
+        seatSyncGroups();
+        showToast(mode === 'rows' ? '🪑 改成「一排一排」：每一直行是一組' : '🪑 改成「小組團塊」');
+    }
+    function seatRenumberQuiet(side) {
+        const L = data.settings.seatLayout, G = L.groups.length, per = L.perRow;
+        L.groups.forEach((b, g) => { const r = Math.floor(g / per), c = g % per, rowCount = Math.min(per, G - r * per); b.no = r * per + (side === 'right' ? rowCount - 1 - c : c) + 1; });
+        L.firstSide = side;
+    }
+    // 第 g 個團塊的組號
+    function blockNo(g) { const b = data.settings.seatLayout && data.settings.seatLayout.groups[g]; return b ? (parseInt(b.no, 10) || g + 1) : g + 1; }
+    // 依「學生坐著看講台」的左右，一列一列重新編組號（每一列都從同一邊開始）
+    function seatRenumber(side) {
+        const L = data.settings.seatLayout, G = L.groups.length, per = L.perRow;
+        L.groups.forEach((b, g) => {
+            const r = Math.floor(g / per), c = g % per, rowCount = Math.min(per, G - r * per);
+            b.no = r * per + (side === 'right' ? rowCount - 1 - c : c) + 1;
+        });
+        L.firstSide = side;
+        seatSyncGroups();
+    }
+    // 坐在團塊裡的人，組別跟著團塊的組號
+    function seatSyncGroups() {
+        (data.roster || []).forEach(s => { if (s.seat && typeof s.seat.g === 'number') s.group = blockNo(s.seat.g); });
     }
     // 目前每個位子坐誰（重疊、超出範圍的人自動回到「還沒排座位」）
     function seatOccupancy() {
@@ -3565,7 +3630,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
     function seatPlace(idx, g, i) {
         const s = data.roster[idx]; if (!s) return;
         if (g === null) { delete s.seat; return; }
-        s.seat = { g, i }; s.group = g + 1;
+        s.seat = { g, i }; s.group = blockNo(g);
     }
     function seatFirstEmpty(g, occ) {
         const b = data.settings.seatLayout.groups[g]; if (!b) return -1;
@@ -3578,7 +3643,8 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         const waiting = (data.roster || []).map((s, idx) => ({ s, idx })).filter(x => !x.s.seat).sort((a, b) => (a.s.no || 0) - (b.s.no || 0));
         let placed = 0, left = 0;
         waiting.forEach(({ s, idx }) => {
-            const g = Math.min((s.group || 1) - 1, L.groups.length - 1);
+            let g = L.groups.findIndex(b => parseInt(b.no, 10) === (s.group || 1));
+            if (g < 0) g = Math.min((s.group || 1) - 1, L.groups.length - 1);
             const i = seatFirstEmpty(g, occ);
             if (i < 0) { left++; return; }
             seatPlace(idx, g, i); occ.set(`${g}:${i}`, idx); placed++;
@@ -3591,6 +3657,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         const order = (data.roster || []).map((s, idx) => ({ s, idx })).sort((a, b) => (a.s.no || 0) - (b.s.no || 0));
         const per = Math.ceil(order.length / G);
         L.groups.forEach(b => { while (b.cols * b.rows < per) b.rows++; });
+        if (L.mode === 'rows') { L.rowsPerCol = Math.max(...L.groups.map(b => b.rows)); L.groups.forEach(b => b.rows = L.rowsPerCol); }
         order.forEach(({ s }) => delete s.seat);
         order.forEach(({ idx }, k) => seatPlace(idx, Math.floor(k / per), k % per));
         showToast(`🔀 已依座號平均分成 ${G} 組`);
@@ -3606,6 +3673,17 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         document.getElementById('seatPerRow').textContent = L.perRow;
         const board = document.getElementById('seatBoard');
         board.classList.toggle('flipped', !!L.flipped);
+        const isRows = L.mode === 'rows';
+        board.classList.toggle('mode-rows', isRows);
+        document.querySelectorAll('[data-seat-act="modeCluster"],[data-seat-act="modeRows"]').forEach(b => b.className = ((b.dataset.seatAct === 'modeRows') === isRows) ? 'btn sm' : 'btn sm ghost');
+        document.getElementById('seatPerRowStepper').style.display = isRows ? 'none' : '';
+        document.getElementById('seatRowsStepper').style.display = isRows ? '' : 'none';
+        document.getElementById('seatRowsPerCol').textContent = L.rowsPerCol || '';
+        document.getElementById('seatGroupCountLabel').textContent = isRows ? '直行數（組數）' : '組數';
+        document.querySelectorAll('[data-seat-act="sideLeft"],[data-seat-act="sideRight"]').forEach(b => {
+            const on = (b.dataset.seatAct === 'sideLeft' && L.firstSide === 'left') || (b.dataset.seatAct === 'sideRight' && L.firstSide === 'right');
+            b.className = on ? 'btn sm' : 'btn sm ghost';
+        });
         document.getElementById('btnSeatFlip').innerHTML = L.flipped ? '<i class="bi bi-arrow-repeat"></i> 講台在下（老師視角）' : '<i class="bi bi-arrow-repeat"></i> 講台在上（學生視角）';
         const blocks = document.getElementById('seatBlocks');
         blocks.style.gridTemplateColumns = `repeat(${L.perRow}, auto)`;
@@ -3617,9 +3695,9 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
             }
             const n = [...occ.keys()].filter(k => k.startsWith(g + ':')).length;
             return `<div class="seat-block">
-                <div class="seat-block-head"><span>第 ${g + 1} 組 <small style="color:var(--muted);">(${n} 人)</small></span>
-                    <span class="seat-block-size"><button data-seat-act="cols-" data-g="${g}">−</button>${b.cols} 欄<button data-seat-act="cols+" data-g="${g}">＋</button>
-                    <button data-seat-act="rows-" data-g="${g}">−</button>${b.rows} 排<button data-seat-act="rows+" data-g="${g}">＋</button></span></div>
+                <div class="seat-block-head"><span>第 <input type="number" class="seat-group-no" data-g="${g}" value="${blockNo(g)}" min="1" max="99" title="點一下可以改組號"> 組${isRows ? '' : ` <small style="color:var(--muted);">(${n} 人)</small>`}</span>
+                    ${isRows ? '' : `<span class="seat-block-size"><button data-seat-act="cols-" data-g="${g}">−</button>${b.cols} 欄<button data-seat-act="cols+" data-g="${g}">＋</button>
+                    <button data-seat-act="rows-" data-g="${g}">−</button>${b.rows} 排<button data-seat-act="rows+" data-g="${g}">＋</button></span>`}</div>
                 <div class="seat-grid" style="grid-template-columns: repeat(${b.cols}, 84px);">${cells}</div>
             </div>`;
         }).join('');
@@ -3632,16 +3710,34 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
     document.getElementById('seatModeWrap').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-seat-act]'); if (!btn) return;
         const L = seatLayout(), act = btn.dataset.seatAct, g = parseInt(btn.dataset.g, 10);
-        if (act === 'groups+') { if (L.groups.length >= SEAT_MAX_GROUPS) return; const last = L.groups[L.groups.length - 1] || { cols: 2, rows: 2 }; L.groups.push({ cols: last.cols, rows: last.rows }); }
+        if (act === 'groups+') {
+            if (L.groups.length >= SEAT_MAX_GROUPS) return;
+            const last = L.groups[L.groups.length - 1] || { cols: 2, rows: 2 };
+            L.groups.push({ cols: last.cols, rows: last.rows, no: Math.max(0, ...L.groups.map(b => parseInt(b.no, 10) || 0)) + 1 });
+            if (L.mode === 'rows') L.perRow = L.groups.length;
+            if (L.firstSide !== 'custom') seatRenumber(L.firstSide);
+        }
+        else if (act === 'sideLeft' || act === 'sideRight') seatRenumber(act === 'sideLeft' ? 'left' : 'right');
+        else if (act === 'modeCluster' || act === 'modeRows') seatSwitchMode(act === 'modeRows' ? 'rows' : 'cluster');
+        else if ((act === 'rpc+' || act === 'rpc-') && L.mode === 'rows') {
+            const next = Math.max(1, Math.min(10, L.rowsPerCol + (act === 'rpc+' ? 1 : -1)));
+            if (next === L.rowsPerCol) return;
+            let out = 0;
+            (data.roster || []).forEach(s => { if (s.seat && s.seat.i >= next) { delete s.seat; out++; } });
+            L.rowsPerCol = next; L.groups.forEach(b => b.rows = next);
+            if (out) showToast(`${out} 人回到「還沒排座位」`);
+        }
         else if (act === 'groups-') {
             if (L.groups.length <= 1) return;
             const gi = L.groups.length - 1, n = (data.roster || []).filter(s => s.seat && s.seat.g === gi).length;
             if (n && !confirm(`第 ${gi + 1} 組還有 ${n} 人，拿掉後他們會回到「還沒排座位」，確定嗎？`)) return;
             (data.roster || []).forEach(s => { if (s.seat && s.seat.g === gi) delete s.seat; });
             L.groups.pop();
+            if (L.mode === 'rows') L.perRow = L.groups.length;
+            if (L.firstSide !== 'custom') seatRenumber(L.firstSide);
         }
-        else if (act === 'perRow+') L.perRow = Math.min(6, L.perRow + 1);
-        else if (act === 'perRow-') L.perRow = Math.max(1, L.perRow - 1);
+        else if (act === 'perRow+') { L.perRow = Math.min(6, L.perRow + 1); if (L.firstSide !== 'custom') seatRenumber(L.firstSide); }
+        else if (act === 'perRow-') { L.perRow = Math.max(1, L.perRow - 1); if (L.firstSide !== 'custom') seatRenumber(L.firstSide); }
         else if (act === 'flip') L.flipped = !L.flipped;
         else if (act === 'autoByGroup') seatAutoByGroup(false);
         else if (act === 'autoEven') { if (!confirm('依座號平均分到各組，會重排全部座位、也會改大家的組別，確定嗎？')) return; seatAutoEven(); }
@@ -3659,6 +3755,21 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         }
         seatChanged();
     });
+
+    // 🔢 直接輸入組號：和別組重複就兩組互換號碼
+    document.getElementById('seatModeWrap').addEventListener('change', (e) => {
+        const inp = e.target.closest('.seat-group-no'); if (!inp) return;
+        const L = seatLayout(), g = parseInt(inp.dataset.g, 10), b = L.groups[g]; if (!b) return;
+        const v = parseInt(inp.value, 10);
+        if (!v || v < 1 || v > 99) { showToast('⚠️ 組號請填 1～99'); window.renderSeatBoard(); return; }
+        const old = parseInt(b.no, 10), other = L.groups.find((x, k) => k !== g && parseInt(x.no, 10) === v);
+        if (other) other.no = old;
+        b.no = v; L.firstSide = 'custom';
+        seatSyncGroups();
+        showToast(other ? `🔢 第 ${v} 組和第 ${old} 組互換號碼` : `🔢 已改成第 ${v} 組`);
+        seatChanged();
+    });
+    document.getElementById('seatModeWrap').addEventListener('pointerdown', (e) => { if (e.target.closest('.seat-group-no')) e.stopPropagation(); }, true);
 
     // 拖曳（滑鼠、平板手指都可以）：拖到空位＝移過去；拖到有人的位子＝互換；拖到下面＝取消座位；沒移動＝點一下編輯
     let seatDrag = null;
@@ -3722,7 +3833,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         document.getElementById('seatEditNo').value = s ? s.no : (Math.max(0, ...(data.roster || []).map(r => r.no || 0)) + 1);
         document.getElementById('seatEditName').value = s ? s.name : '';
         const cur = s && s.seat ? s.seat.g : -1;
-        document.getElementById('seatEditGroup').innerHTML = `<option value="-1">還沒排座位</option>` + L.groups.map((b, g) => `<option value="${g}">第 ${g + 1} 組</option>`).join('');
+        document.getElementById('seatEditGroup').innerHTML = `<option value="-1">還沒排座位</option>` + L.groups.map((b, g) => `<option value="${g}">第 ${blockNo(g)} 組</option>`).join('');
         document.getElementById('seatEditGroup').value = String(cur);
         document.getElementById('seatEditModal').classList.add('show');
         setTimeout(() => document.getElementById('seatEditName').focus(), 50);
@@ -3737,14 +3848,14 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         if ((data.roster || []).some((r, k) => k !== seatEditIdx && r.no === no)) { showToast(`⚠️ 座號 ${no} 已經有人了`); return; }
         let idx = seatEditIdx;
         if (idx === null) {   // 新增：加在名冊最後面（不會打亂現有學生的作業紀錄）
-            data.roster.push({ no, name, group: g >= 0 ? g + 1 : 1, exp: 0, coins: 0, maxExp: 0, pets: [], activePet: null });
+            data.roster.push({ no, name, group: g >= 0 ? blockNo(g) : 1, exp: 0, coins: 0, maxExp: 0, pets: [], activePet: null });
             idx = data.roster.length - 1;
         } else { data.roster[idx].no = no; data.roster[idx].name = name; }
         const s = data.roster[idx];
         if (g < 0) seatPlace(idx, null);
         else if (!s.seat || s.seat.g !== g) {
             const occ = seatOccupancy(), i = seatFirstEmpty(g, occ);
-            if (i < 0) showToast(`⚠️ 第 ${g + 1} 組沒有空位了，先加大團塊，或拖到別的位子`);
+            if (i < 0) showToast(`⚠️ 第 ${blockNo(g)} 組沒有空位了，先加大團塊，或拖到別的位子`);
             else seatPlace(idx, g, i);
         }
         document.getElementById('seatEditModal').classList.remove('show');
@@ -3774,7 +3885,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
             const group = parseInt(d.querySelector('.roster-group-input').value) || 1;
             if(no && name) {
                 const existing = data.roster.find(x => x.no === no && x.name === name);
-                r.push({ no, name, group, exp: existing ? existing.exp : 0, coins: existing ? existing.coins : 0, maxExp: existing ? existing.maxExp : 0, pets: existing && Array.isArray(existing.pets) ? existing.pets : [], activePet: existing ? (existing.activePet || null) : null, ...((existing && existing.seat && existing.seat.g + 1 === group) ? { seat: existing.seat } : {}) });
+                r.push({ no, name, group, exp: existing ? existing.exp : 0, coins: existing ? existing.coins : 0, maxExp: existing ? existing.maxExp : 0, pets: existing && Array.isArray(existing.pets) ? existing.pets : [], activePet: existing ? (existing.activePet || null) : null, ...((existing && existing.seat && blockNo(existing.seat.g) === group) ? { seat: existing.seat } : {}), ...((existing && existing.seatStash) ? { seatStash: existing.seatStash } : {}) });
             }
         });
         data.roster = r; triggerAutoSave(); showToast("✅ 名單已更新");

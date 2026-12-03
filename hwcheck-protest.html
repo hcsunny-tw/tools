@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.11.1🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.13.0🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -306,6 +306,16 @@
     .seat-block { border: 2px solid var(--tbl-border); border-radius: 14px; padding: 8px; background: var(--bg); }
     .seat-block-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 900; font-size: 14px; margin-bottom: 6px; color: var(--primary); flex-wrap: wrap; }
     .seat-board.flipped .seat-block-head, .seat-board.flipped .seat-card { transform: rotate(180deg); }
+    .seat-block-head > span:first-child { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .seat-block-head input.seat-group-no { width: 48px !important; min-width: 0 !important; height: 28px !important; display: inline-block !important; text-align: center; font-weight: 900; font-size: 15px !important; color: var(--primary); border: 2px solid var(--tbl-border); border-radius: 8px; padding: 0 2px !important; margin: 0 !important; background: var(--card); box-shadow: none !important; }
+    .seat-grid { justify-content: center; }
+    /* 一排一排：直行之間只留走道，不畫團塊外框 */
+    .seat-board.mode-rows .seat-blocks { gap: 8px 14px; }
+    .seat-board.mode-rows .seat-block { border: none; background: transparent; padding: 2px; }
+    .seat-board.mode-rows .seat-block-head { justify-content: center; margin-bottom: 4px; }
+    /* 轉向（老師視角）時，組號標題仍然在團塊上方 */
+    .seat-board.flipped .seat-block { display: flex; flex-direction: column-reverse; }
+    .seat-board.flipped .seat-block-head { margin-bottom: 0; margin-top: 6px; }
     .seat-block-size { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 800; }
     .seat-block-size button { width: 20px; height: 20px; font-size: 12px; }
     .seat-grid { display: grid; gap: 6px; }
@@ -1389,14 +1399,21 @@
             <div id="seatModeWrap">
                 <div class="phone-only-note">📱 排座位建議用平板或電腦，手機螢幕放不下整間教室。</div>
                 <div class="seat-toolbar">
-                    <div class="seat-stepper"><span>組數</span><button data-seat-act="groups-">−</button><b id="seatGroupCount">0</b><button data-seat-act="groups+">＋</button></div>
-                    <div class="seat-stepper"><span>每列幾組</span><button data-seat-act="perRow-">−</button><b id="seatPerRow">3</b><button data-seat-act="perRow+">＋</button></div>
+                    <span class="seat-stepper" style="padding:2px 4px;"><span>版型</span>
+                        <button class="btn sm ghost" data-seat-act="modeCluster" style="width:auto; height:auto; border-radius:999px; padding:2px 10px;">小組團塊</button>
+                        <button class="btn sm ghost" data-seat-act="modeRows" style="width:auto; height:auto; border-radius:999px; padding:2px 10px;" title="每一直行是一組">一排一排</button></span>
+                    <div class="seat-stepper"><span id="seatGroupCountLabel">組數</span><button data-seat-act="groups-">−</button><b id="seatGroupCount">0</b><button data-seat-act="groups+">＋</button></div>
+                    <div class="seat-stepper" id="seatRowsStepper" style="display:none;"><span>每行幾個座位</span><button data-seat-act="rpc-">−</button><b id="seatRowsPerCol">5</b><button data-seat-act="rpc+">＋</button></div>
+                    <div class="seat-stepper" id="seatPerRowStepper"><span>每列幾組</span><button data-seat-act="perRow-">−</button><b id="seatPerRow">3</b><button data-seat-act="perRow+">＋</button></div>
+                    <span class="seat-stepper" style="padding:2px 4px;"><span>第 1 組在</span>
+                        <button class="btn sm ghost" data-seat-act="sideLeft" style="width:auto; height:auto; border-radius:999px; padding:2px 10px;" title="以學生坐著看講台的方向，第 1 組在左手邊">左</button>
+                        <button class="btn sm ghost" data-seat-act="sideRight" style="width:auto; height:auto; border-radius:999px; padding:2px 10px;" title="以學生坐著看講台的方向，第 1 組在右手邊">右</button></span>
                     <button class="btn sm ghost" data-seat-act="flip" id="btnSeatFlip"><i class="bi bi-arrow-repeat"></i> 轉向</button>
                     <button class="btn sm ghost" data-seat-act="autoByGroup" title="把還沒排座位的人，依原本組別、座號排進去"><i class="bi bi-magic"></i> 依組別排入</button>
                     <button class="btn sm ghost" data-seat-act="autoEven" title="依座號平均分到各組（會改組別）"><i class="bi bi-shuffle"></i> 依座號平均分組</button>
                     <button class="btn sm secondary" data-seat-act="add"><i class="bi bi-person-plus"></i> 新增學生</button>
                 </div>
-                <div class="seat-hint">👆 拖曳卡片換位置（拖到有人的位子會互換）；點一下卡片可以改座號、姓名、組別。改完會自動存檔。</div>
+                <div class="seat-hint">👆 拖曳卡片換位置（拖到有人的位子會互換）；點一下卡片可以改座號、姓名、組別；每一團上方的數字可以直接改組號。「左／右」是以學生坐著看講台的方向來算。改完會自動存檔。</div>
                 <div id="seatBoard" class="seat-board">
                     <div class="seat-podium">講台</div>
                     <div class="seat-blocks" id="seatBlocks"></div>
@@ -1507,7 +1524,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.11.1. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.13.0. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
