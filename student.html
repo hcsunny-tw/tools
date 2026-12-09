@@ -85,46 +85,6 @@
         overflow: hidden;
         padding: 16px 20px;
       }
-/* 🎯 這 5 分鐘的優先目標（頁面最上方，固定不動） */
-.priority-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: linear-gradient(90deg, #fff7ed, #fef3c7); border: 3px solid #f59e0b; border-radius: 16px; padding: 8px 12px; box-shadow: 0 3px 0 rgba(180, 83, 9, 0.25); flex-shrink: 0; }
-.priority-bar.hidden { display: none; }
-.priority-label { font-weight: 900; color: #9a3412; font-size: 15px; white-space: nowrap; }
-.priority-items { display: flex; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
-.priority-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #fdba74; border-radius: 999px; padding: 3px 12px 3px 4px; font-weight: 900; font-size: 14px; color: #431407; max-width: 100%; min-width: 0; }
-.priority-chip .pc-num { width: 22px; height: 22px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
-.priority-chip .pc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.priority-chip.redo { border-color: #fb923c; background: #fff7ed; }
-.priority-start { border: none; border-radius: 999px; background: #ea580c; color: #fff; font-weight: 900; font-size: 15px; padding: 8px 16px; cursor: pointer; box-shadow: 0 3px 0 #9a3412; white-space: nowrap; }
-.priority-start:active { transform: translateY(2px); box-shadow: 0 1px 0 #9a3412; }
-.task-section-head.sec-contact { color: #1d4ed8; }
-.task-section-head.sec-miss { color: #b91c1c; }
-.task-section-head.sec-redo { color: #c2410c; }
-
-/* 🎯 全螢幕專注模式 */
-.focus-mode { position: fixed; inset: 0; z-index: 9000; background: radial-gradient(circle at 50% 30%, #fffbeb, #fde68a 70%, #fbbf24); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-.focus-mode.hidden { display: none; }
-.fm-head { font-size: 22px; font-weight: 900; color: #7c2d12; }
-.fm-clock { font-size: clamp(64px, 16vw, 140px); font-weight: 900; color: #7c2d12; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 4px 0 rgba(255,255,255,.7); }
-.fm-targets { display: flex; flex-direction: column; gap: 12px; width: min(640px, 100%); }
-.fm-target { display: flex; align-items: center; gap: 12px; background: #fff; border: 4px solid #f59e0b; border-radius: 18px; padding: 14px 16px; text-align: left; box-shadow: 0 4px 0 rgba(146, 64, 14, .25); }
-.fm-target .fm-num { width: 40px; height: 40px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 900; flex-shrink: 0; }
-.fm-target .fm-title { font-size: clamp(20px, 3.2vw, 28px); font-weight: 900; color: #431407; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.fm-target .fm-kind { font-size: 13px; font-weight: 900; border-radius: 999px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
-.fm-kind.miss { background: #fee2e2; color: #b91c1c; } .fm-kind.redo { background: #ffedd5; color: #c2410c; } .fm-kind.contact { background: #dbeafe; color: #1d4ed8; }
-.fm-target .fm-state { font-size: 14px; font-weight: 900; color: #92400e; white-space: nowrap; }
-.fm-target.done { border-color: #22c55e; background: #f0fdf4; }
-.fm-target.done .fm-num { background: #16a34a; }
-.fm-target.done .fm-state { color: #15803d; }
-.fm-hint { font-size: 16px; font-weight: 800; color: #92400e; }
-.fm-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-.fm-btn { border: none; border-radius: 999px; font-weight: 900; font-size: 18px; padding: 12px 24px; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.2); }
-.fm-btn.primary { background: #ea580c; color: #fff; }
-.fm-btn.ghost { background: #fff; color: #7c2d12; border: 3px solid #fdba74; }
-.fm-leave { position: relative; overflow: hidden; border: 3px dashed #d97706; background: rgba(255,255,255,.6); color: #92400e; border-radius: 999px; padding: 10px 22px; font-weight: 900; font-size: 15px; cursor: pointer; touch-action: none; }
-.fm-leave .fm-leave-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(234, 88, 12, .3); }
-.fm-leave.holding .fm-leave-fill { width: 100%; transition: width 3s linear; }
-.fm-leave span { position: relative; }
-
 /* ============================================================
    📐 新版局：上方橫幅萌寵 + 下方左右雙欄
    ============================================================ */
@@ -181,6 +141,46 @@
         align-content: start;
       }
     }
+
+/* 🎯 這 5 分鐘的優先目標（頁面最上方，固定不動） */
+.priority-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: linear-gradient(90deg, #fff7ed, #fef3c7); border: 3px solid #f59e0b; border-radius: 16px; padding: 8px 12px; box-shadow: 0 3px 0 rgba(180, 83, 9, 0.25); flex-shrink: 0; }
+.priority-bar.hidden { display: none; }
+.priority-label { font-weight: 900; color: #9a3412; font-size: 15px; white-space: nowrap; }
+.priority-items { display: flex; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.priority-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #fdba74; border-radius: 999px; padding: 3px 12px 3px 4px; font-weight: 900; font-size: 14px; color: #431407; max-width: 100%; min-width: 0; }
+.priority-chip .pc-num { width: 22px; height: 22px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+.priority-chip .pc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.priority-chip.redo { border-color: #fb923c; background: #fff7ed; }
+.priority-start { border: none; border-radius: 999px; background: #ea580c; color: #fff; font-weight: 900; font-size: 15px; padding: 8px 16px; cursor: pointer; box-shadow: 0 3px 0 #9a3412; white-space: nowrap; }
+.priority-start:active { transform: translateY(2px); box-shadow: 0 1px 0 #9a3412; }
+.task-section-head.sec-contact { color: #1d4ed8; }
+.task-section-head.sec-miss { color: #b91c1c; }
+.task-section-head.sec-redo { color: #c2410c; }
+
+/* 🎯 全螢幕專注模式 */
+.focus-mode { position: fixed; inset: 0; z-index: 9000; background: radial-gradient(circle at 50% 30%, #fffbeb, #fde68a 70%, #fbbf24); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.focus-mode.hidden { display: none; }
+.fm-head { font-size: 22px; font-weight: 900; color: #7c2d12; }
+.fm-clock { font-size: clamp(64px, 16vw, 140px); font-weight: 900; color: #7c2d12; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 4px 0 rgba(255,255,255,.7); }
+.fm-targets { display: flex; flex-direction: column; gap: 12px; width: min(640px, 100%); }
+.fm-target { display: flex; align-items: center; gap: 12px; background: #fff; border: 4px solid #f59e0b; border-radius: 18px; padding: 14px 16px; text-align: left; box-shadow: 0 4px 0 rgba(146, 64, 14, .25); }
+.fm-target .fm-num { width: 40px; height: 40px; border-radius: 50%; background: #ea580c; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 900; flex-shrink: 0; }
+.fm-target .fm-title { font-size: clamp(20px, 3.2vw, 28px); font-weight: 900; color: #431407; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fm-target .fm-kind { font-size: 13px; font-weight: 900; border-radius: 999px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
+.fm-kind.miss { background: #fee2e2; color: #b91c1c; } .fm-kind.redo { background: #ffedd5; color: #c2410c; } .fm-kind.contact { background: #dbeafe; color: #1d4ed8; }
+.fm-target .fm-state { font-size: 14px; font-weight: 900; color: #92400e; white-space: nowrap; }
+.fm-target.done { border-color: #22c55e; background: #f0fdf4; }
+.fm-target.done .fm-num { background: #16a34a; }
+.fm-target.done .fm-state { color: #15803d; }
+.fm-hint { font-size: 16px; font-weight: 800; color: #92400e; }
+.fm-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.fm-btn { border: none; border-radius: 999px; font-weight: 900; font-size: 18px; padding: 12px 24px; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.2); }
+.fm-btn.primary { background: #ea580c; color: #fff; }
+.fm-btn.ghost { background: #fff; color: #7c2d12; border: 3px solid #fdba74; }
+.fm-leave { position: relative; overflow: hidden; border: 3px dashed #d97706; background: rgba(255,255,255,.6); color: #92400e; border-radius: 999px; padding: 10px 22px; font-weight: 900; font-size: 15px; cursor: pointer; touch-action: none; }
+.fm-leave .fm-leave-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(234, 88, 12, .3); }
+.fm-leave.holding .fm-leave-fill { width: 100%; transition: width 3s linear; }
+.fm-leave span { position: relative; }
 
     @media (min-width: 1024px) {
       .board-grid {
@@ -905,6 +905,56 @@
     .task-section-head::after { content: ''; flex: 1; border-bottom: 2px dashed #fcd34d; }
     .today-tag { margin-left: 6px; background: #dcfce7; color: #166534; border: 1.5px solid #86efac; border-radius: 999px; padding: 0 7px; font-size: 10.5px; font-weight: 900; }
     .age-tag { margin-left: 6px; background: #fef3c7; color: #92400e; border: 1.5px solid #fcd34d; border-radius: 999px; padding: 0 7px; font-size: 10.5px; font-weight: 900; }
+
+    /* 👀 先偷看今晚才公布的需訂正 */
+    .redo-peek-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 10px 8px 14px; border-radius: 14px; background: #eef2ff; border: 2px dashed #a5b4fc; color: #3730a3; font-size: 14px; font-weight: 900; line-height: 1.4; }
+    .redo-peek-bar.on { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+    .redo-peek-bar button { flex-shrink: 0; min-height: 40px; padding: 0 16px; border-radius: 999px; border: none; background: #6366f1; color: #fff; font-size: 14px; font-weight: 900; cursor: pointer; font-family: inherit; }
+    .redo-peek-bar.on button { background: #fb923c; }
+
+    /* ============================================================
+       📱 手機直式（< 768px）：作業優先
+       🎯 優先目標 → 🐾 萌寵(矮橫幅) → 📒⬜🟧 任務 → 👤 個人資料 → 🏅 成就(收合)
+       ============================================================ */
+    @media (max-width: 767px) {
+      body { padding-bottom: 84px; }
+      #contentArea { display: flex; flex-direction: column; gap: 12px; height: auto; overflow: visible; }
+      .board-grid, .left-pane, .right-pane { display: contents; }
+      #priorityBar { order: 0; top: 4px; }
+      #petSanctuaryWrap { order: 1; }
+      #redoPeekBar { order: 2; margin: 0; }
+      #taskListArea { order: 3; }
+      .profile-top-row { order: 4; }
+      .exp-progress-wrapper { order: 5; }
+      .badge-head { order: 6; cursor: pointer; user-select: none; min-height: 40px; padding: 0 4px; }
+      .badge-head::after { content: '▾ 展開'; font-size: 12px; color: #92400e; margin-left: 8px; }
+      #contentArea.badges-open .badge-head::after { content: '▴ 收起'; }
+      #badgeCabinet { order: 7; display: none; }
+      #contentArea.badges-open #badgeCabinet { display: grid; }
+      #updateTime { order: 8; margin-top: 0; }
+      #appVersion { order: 9; }
+
+      /* 萌寵變矮：舞台高度壓低，右側資訊精簡 */
+      .pet-sanctuary-inner { gap: 8px; }
+      .pet-mini-dex { display: none; }
+
+      /* 優先目標：按鈕變大、放整行 */
+      .priority-bar { padding: 8px 10px; gap: 6px; }
+      .priority-label { font-size: 14px; }
+      .priority-items { flex-basis: 100%; gap: 6px; }
+      .priority-chip { font-size: 14px; padding: 3px 10px 3px 4px; max-width: calc(50% - 3px); }
+      .priority-start { width: 100%; min-height: 44px; font-size: 16px; padding: 6px 12px; }
+
+      /* 專注／寫完了：手指好按 */
+      .task-btn-group { gap: 8px; }
+      .quick-timer-btn, .self-check-btn { min-height: 42px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+      .task-footer-row { flex-wrap: wrap; gap: 6px; }
+
+      /* 右下角工具鈕 → 改成底部一排，不再蓋住內容 */
+      .fab-container { left: 50%; right: auto; bottom: 10px; transform: translateX(-50%); flex-direction: row; gap: 14px; background: rgba(255, 251, 235, 0.92); border: 2px solid #fcd34d; border-radius: 999px; padding: 6px 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); }
+      .fab-btn { width: 48px; height: 48px; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+      #stToast { bottom: 84px; }
+    }
 </style>
 </head>
 <body>
@@ -1000,12 +1050,12 @@
       </div>
 
       <!-- 🏅 個人榮耀徽章櫃 -->
-      <div class="badge-head"><span>🏅 榮耀成就</span><span class="badge-count" id="badgeCount">0 / 20</span></div>
+      <div class="badge-head" onclick="if(window.innerWidth<768)document.getElementById('contentArea').classList.toggle('badges-open')"><span>🏅 榮耀成就</span><span class="badge-count" id="badgeCount">0 / 20</span></div>
       <div id="badgeCabinet" class="badge-cabinet"></div>
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.14.1</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.15.0</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1240,7 +1290,10 @@
     function blockingDebts(debts) {
       return (debts || []).filter(d => !isRedoGraceDebt(d));
     }
+    // 👀 學生自己按「先偷看」→ 這次打開頁面先把還沒公布的需訂正一起列出來（不記住，重開頁面又會收起）
+    let peekRedo = false;
     function applyRedoEmbargo(student) {
+      if (peekRedo) return { ...student, debts: (student.debts || []).map(d => isRedoHidden(d) ? { ...d, _peek: true } : d) };
       return { ...student, debts: (student.debts || []).filter(d => !isRedoHidden(d)) };
     }
     function msUntilRedoReveal() {   // 距離「最快要公布的那一筆」還有多久（可能跨週末）
@@ -2383,7 +2436,7 @@
           const overdueDays = calcOverdueDays(d.date);
           const isUrgent = overdueDays >= 3;
 
-          const badge = d.st === 2 ? '<span class="badge redo">需訂正</span>' : '<span class="badge miss">尚未繳交</span>';
+          const badge = d.st === 2 ? `<span class="badge redo">${d._peek ? '🌙 今晚公布・' : ''}需訂正</span>` : '<span class="badge miss">尚未繳交</span>';
           const urgentHtml = isUrgent ? `<span class="urgent-tag"><i class="bi bi-fire"></i> 拖欠${overdueDays}天</span>`
             : (d._isToday ? `<span class="today-tag">🆕 今天</span>` : (overdueDays >= 1 ? `<span class="age-tag">已經過了 ${overdueDays} 天</span>` : ''));
 
@@ -2435,7 +2488,7 @@
     function renderFullStudentCard(rawStudent) {
       currentRawStudent = rawStudent;
       const student = applyRedoEmbargo(rawStudent);
-      shownHiddenCount = (rawStudent.debts || []).length - student.debts.length;
+      shownHiddenCount = (rawStudent.debts || []).filter(isRedoHidden).length;
       clearTimeout(redoRevealTimer);
       if (shownHiddenCount > 0) {   // 開著頁面到公布時間，自動把訂正顯示出來
         redoRevealTimer = setTimeout(() => { if (currentRawStudent) renderFullStudentCard(currentRawStudent); }, Math.max(1000, msUntilRedoReveal()));
@@ -2449,7 +2502,30 @@
       updateExpUI(student.exp || 0);
       renderStudentPetSanctuary(student);
       renderTaskListArea(student);
+      renderRedoPeekBar(rawStudent);
     }
+    function renderRedoPeekBar(rawStudent) {
+      document.getElementById('redoPeekBar')?.remove();
+      const hidden = (rawStudent.debts || []).filter(isRedoHidden);
+      if (!hidden.length) { peekRedo = false; return; }
+      const today = getTodayStr();
+      const firstDay = hidden.map(d => redoRevealDay(d.date)).sort()[0];
+      const wk = '日一二三四五六'[parseYMD(firstDay).getUTCDay()];
+      const when = firstDay === today ? `今晚 ${redoRevealHour} 點` : `星期${wk}晚上 ${redoRevealHour} 點`;
+      const bar = document.createElement('div');
+      bar.id = 'redoPeekBar';
+      bar.className = 'redo-peek-bar' + (peekRedo ? ' on' : '');
+      bar.innerHTML = peekRedo
+        ? `<span>👀 正在偷看：有 <b>${hidden.length}</b> 件需訂正 ${when}才正式公布</span><button onclick="window.toggleRedoPeek(false)">收起</button>`
+        : `<span>🌙 老師改好了 <b>${hidden.length}</b> 件需訂正，${when}公布</span><button onclick="window.toggleRedoPeek(true)">👀 先偷看</button>`;
+      const area = document.getElementById('taskListArea');
+      area.parentNode.insertBefore(bar, area);
+    }
+    window.toggleRedoPeek = function(on) {
+      peekRedo = !!on;
+      if (currentRawStudent) renderFullStudentCard(currentRawStudent);
+      if (on) document.getElementById('redoPeekBar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     let lastLoadedAt = 0;
     async function loadData() {

@@ -6272,6 +6272,7 @@ window.renderQuickSidebar = function() {
         if (e.target.closest('#btnTogglePs')) return; 
         
         isPsDragging = true;
+        psSidebar.dataset.userMoved = '1';   // 老師自己拖過，就不再自動調整位置
         psSidebar.style.transition = 'none'; // 拖曳時取消動畫，讓跟隨更順暢
         
         // 判斷是滑鼠還是觸控
@@ -6312,6 +6313,16 @@ window.renderQuickSidebar = function() {
         psHandle.style.cursor = 'grab';
         psSidebar.style.transition = 'background-color .3s, color .3s'; // 恢復背景顏色漸變動畫
     };
+
+    // 視窗比較窄、標題列換成兩行時，側欄自動往下移，不要蓋住標題列的按鈕（例如「執務室」）
+    const psAutoTop = () => {
+        if (psSidebar.dataset.userMoved) return;
+        const hdr = document.querySelector('header'); if (!hdr) return;
+        psSidebar.style.top = `${Math.max(80, hdr.offsetHeight + 6)}px`;
+    };
+    window.addEventListener('resize', psAutoTop);
+    if (window.ResizeObserver) new ResizeObserver(psAutoTop).observe(document.querySelector('header'));
+    psAutoTop();
 
     // 綁定滑鼠事件 (電腦端)
     psHandle.addEventListener('mousedown', startPsDrag);
@@ -6541,6 +6552,16 @@ function updateGachaHeaderAndStats() {
     }
 
     const mainBtn = document.getElementById('btnDoSummon');
+    // 🎰 5 連抽按鈕：作業沒消完或金幣不夠就不能按，顯示還差多少
+    const multiBtn = document.getElementById('btnDoSummon5');
+    if (multiBtn) {
+        const cost5 = SUMMON_COST * 5, have = student.coins || 0;
+        const pend = getStudentPendingTasks(currentSummonStudentIdx).length;
+        if (gachaState !== 'idle') { multiBtn.disabled = true; multiBtn.innerText = '🎰 5 連抽'; }
+        else if (pend > 0) { multiBtn.disabled = true; multiBtn.innerText = '🔒 5 連抽'; }
+        else if (have < cost5) { multiBtn.disabled = true; multiBtn.innerText = `5 連抽還差 ${cost5 - have} 💰`; }
+        else { multiBtn.disabled = false; multiBtn.innerText = `🎰 5 連抽 (${cost5} 💰)`; }
+    }
     if (gachaState === 'spinning') {
         mainBtn.disabled = true;
         mainBtn.innerText = '扭扭扭…';
@@ -6555,17 +6576,17 @@ function updateGachaHeaderAndStats() {
         const canAfford = (student.coins || 0) >= SUMMON_COST;
         if (pending.length > 0) {
             mainBtn.disabled = true;
-            mainBtn.innerText = `🔒 還有 ${pending.length} 份作業沒消完`;
+            mainBtn.innerText = '🔒 單抽';
         } else {
             mainBtn.disabled = !canAfford;
-            mainBtn.innerText = canAfford ? `轉一下把手 (${SUMMON_COST} 💰)` : `金幣不足 (需 ${SUMMON_COST} 💰)`;
+            mainBtn.innerText = canAfford ? `🎲 單抽 (${SUMMON_COST} 💰)` : `單抽還差 ${SUMMON_COST - (student.coins || 0)} 💰`;
         }
         let hint = document.getElementById('gachaLockHint');
         if (!hint) {
             hint = document.createElement('div');
             hint.id = 'gachaLockHint';
             hint.style.cssText = 'width:85%; max-width:260px; margin-top:6px; padding:6px 10px; border-radius:10px; background:#fff7ed; border:2px dashed #fb923c; color:#9a3412; font-size:12px; font-weight:bold; line-height:1.5; text-align:center;';
-            mainBtn.insertAdjacentElement('afterend', hint);
+            (mainBtn.parentElement.id === 'gachaViewMachine' ? mainBtn : mainBtn.parentElement).insertAdjacentElement('afterend', hint);
         }
         if (pending.length > 0) {
             hint.style.display = 'block';
@@ -6581,6 +6602,7 @@ window.resetGachaMachineView = function() {
     pendingDrawResult = null;
     document.getElementById('gachaDroppedCapsule').style.display = 'none';
     document.getElementById('gachaRevealOverlay').classList.remove('show');
+    document.getElementById('gachaMultiOverlay')?.classList.remove('show');
     document.getElementById('gachaRevealInfo').style.display = 'none';
     updateGachaHeaderAndStats();
 };
@@ -6698,6 +6720,85 @@ window.triggerGachaSpin = function() {
             { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }
         ], { duration: 820, easing: 'ease-in-out' });
     }, 1080);
+};
+
+// 🎰 連抽：一次扣 count × 10 金幣（只扣一次、記一筆），抽 count 隻，結果一起翻開
+function rollGachaPet() {
+    const rand = Math.random() * 100;
+    const rarity = rand < 8 ? 3 : (rand < 40 ? 2 : 1);
+    const candidates = gachaPool.filter(p => p.rarity === rarity);
+    const poolToUse = candidates.length > 0 ? candidates : gachaPool;
+    return poolToUse[Math.floor(Math.random() * poolToUse.length)];
+}
+window.triggerGachaMulti = function(count = 5) {
+    if (gachaState !== 'idle' || currentSummonStudentIdx === null) return;
+    const sidx = currentSummonStudentIdx, student = data.roster[sidx];
+    if (!student) return;
+    const pendingTasks = getStudentPendingTasks(sidx);
+    if (pendingTasks.length > 0) { showToast(`🔒 還有 ${pendingTasks.length} 份作業沒消完，不能抽扭蛋：${describePendingTasks(pendingTasks)}`); updateGachaHeaderAndStats(); return; }
+    const cost = SUMMON_COST * count;
+    if ((student.coins || 0) < cost) { showToast(`⚠️ ${count} 連抽需要 ${cost} 金幣，還差 ${cost - (student.coins || 0)} 枚`); updateGachaHeaderAndStats(); return; }
+
+    window.changeCoin(sidx, -cost, `扭蛋 ${count} 連抽`, true);
+    if (!Array.isArray(student.pets)) student.pets = [];
+    const ownedMap = getStudentOwnedMap(student);
+    const results = [];
+    for (let k = 0; k < count; k++) {
+        const pet = rollGachaPet();
+        const n = (ownedMap[pet.id] || 0) + 1;
+        ownedMap[pet.id] = n;
+        results.push({ pet, isNew: n === 1, count: n });
+        student.pets.push(pet.id);
+    }
+    if (!student.activePet) student.activePet = results[0].pet.id;
+    pendingDrawResult = results[results.length - 1];   // 「最近抽到」顯示最後一隻
+    gachaState = 'spinning';
+    updateGachaHeaderAndStats();
+    triggerAutoSave();
+    renderAll();
+
+    playCrankSound();
+    document.getElementById('gachaDialKnob')?.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(1440deg)' }], { duration: 1300, easing: 'cubic-bezier(.45, 0, .3, 1)' });
+    document.getElementById('gachaMachineShakeWrap')?.animate?.(
+        [0, -4, 4, -3, 3, -2, 2, -1, 0].map(d => ({ transform: `translate(${d}px, ${-Math.abs(d) * 0.5}px) rotate(${d * 0.35}deg)` })),
+        { duration: 1300 });
+
+    setTimeout(() => {
+        gachaState = 'opening';
+        updateGachaHeaderAndStats();
+        const grid = document.getElementById('gachaMultiGrid');
+        grid.innerHTML = results.map((r, k) => {
+            const meta = GACHA_RARITY_META[r.pet.rarity] || GACHA_RARITY_META[1];
+            return `<div class="gacha-multi-card" style="border-color:${meta.color}; animation-delay:${k * 0.28}s;">
+                ${r.isNew ? '<span class="gm-new">NEW!</span>' : ''}
+                <img src="${r.pet.sit || ''}" alt="${escapeHtml(r.pet.name)}" class="pixel-pet" onclick="window.playPetCryByKind('${r.pet.kind}')">
+                <span class="gm-rar" style="background:${meta.color};">${meta.label}</span>
+                <span class="gm-name">${escapeHtml(r.pet.name)}</span>
+                <button class="gm-fav" title="設為代表夥伴" onclick="window.setPartnerPetById(${r.pet.id})">💖</button>
+            </div>`;
+        }).join('');
+        const newCount = results.filter(r => r.isNew).length, best = Math.max(...results.map(r => r.pet.rarity));
+        document.getElementById('gachaMultiTitle').innerText = `🎰 ${count} 連抽結果${newCount ? `・新夥伴 ${newCount} 隻！` : ''}`;
+        const mo = document.getElementById('gachaMultiOverlay'); mo.classList.add('show'); mo.scrollTop = 0;
+        grid.querySelectorAll('.gacha-multi-card').forEach(c => c.classList.add('open'));
+        results.forEach((r, k) => setTimeout(() => { try { playStarSound(); } catch (e) {} }, k * 280));
+        setTimeout(() => {
+            gachaState = 'done';
+            updateGachaHeaderAndStats();
+            if (typeof confetti !== 'undefined') confetti({ particleCount: best * 45 + 40 + newCount * 20, spread: 95, origin: { y: 0.55 } });
+        }, count * 280 + 450);
+    }, 1320);
+};
+window.playPetCryByKind = function(kind) { try { playPetCrySound(kind); } catch (e) {} };
+window.setPartnerPetById = function(pid) {
+    if (currentSummonStudentIdx === null) return;
+    const student = data.roster[currentSummonStudentIdx];
+    const pet = gachaPool.find(p => String(p.id) === String(pid));
+    if (!student || !pet) return;
+    student.activePet = pet.id;
+    playPetCrySound(pet.kind);
+    showToast(`💖 已將【${pet.name}】設為 ${student.name} 的代表夥伴！`);
+    triggerAutoSave(); updateGachaHeaderAndStats(); renderAll();
 };
 
 window.openDroppedCapsule = function() {

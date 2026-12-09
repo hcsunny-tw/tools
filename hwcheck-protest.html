@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.14.1🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.15.0🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -1554,7 +1554,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.14.1. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.15.0. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
@@ -2382,6 +2382,19 @@
       background: rgba(44, 24, 16, 0.96);
     }
     .gacha-reveal-overlay.show { display: flex; }
+    .gacha-multi-btn { background: linear-gradient(135deg, #a57bff, #f5a524) !important; }
+    .gacha-multi-btn:disabled { background: #cbd5e1 !important; }
+    #btnDoSummon, #btnDoSummon5 { font-size: 15px; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+    .gacha-multi-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 8px; flex-shrink: 0; width: 100%; padding-top: 8px; }
+    .gacha-multi-card { width: calc(33.3% - 8px); position: relative; background: #fff; border: 3px solid #4fa3ff; border-radius: 14px; padding: 6px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: 0; transform: scale(.4) rotate(-12deg); }
+    .gacha-multi-card.open { animation: gachaMultiPop .45s cubic-bezier(.3,1.5,.5,1) forwards; }
+    @keyframes gachaMultiPop { to { opacity: 1; transform: scale(1) rotate(0deg); } }
+    html[data-theme='dark'] .gacha-multi-card { background: #3b2418; }
+    .gacha-multi-card img { width: 100%; max-width: 52px; aspect-ratio: 1; object-fit: contain; cursor: pointer; }
+    .gacha-multi-card .gm-name { font-size: 12px; font-weight: 900; text-align: center; line-height: 1.2; }
+    .gacha-multi-card .gm-rar { white-space: nowrap; font-size: 10px; font-weight: 900; color: #fff; border-radius: 999px; padding: 0 7px; }
+    .gacha-multi-card .gm-new { position: absolute; top: -8px; right: -6px; background: #ff6b7d; color: #fff; font-size: 10px; font-weight: 900; border-radius: 999px; padding: 1px 6px; transform: rotate(8deg); }
+    .gacha-multi-card .gm-fav { border: none; background: none; cursor: pointer; font-size: 14px; padding: 0; line-height: 1; }
     .gacha-book-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2628,6 +2641,16 @@
                       <svg viewBox="-27 -27 54 54" style="width:100%; height:100%; overflow:visible;" id="gachaDroppedCapsuleSvg"></svg>
                   </button>
 
+                  <!-- 🎰 5 連抽：一次翻開 5 顆 -->
+                  <div id="gachaMultiOverlay" class="gacha-reveal-overlay" style="justify-content:flex-start; overflow-y:auto;">
+                      <div id="gachaMultiTitle" style="font-size:17px; font-weight:900; margin:2px 0 4px; flex-shrink:0; text-align:center;">🎰 5 連抽結果</div>
+                      <div id="gachaMultiGrid" class="gacha-multi-grid"></div>
+                      <div style="font-size:11px; opacity:0.7; font-weight:bold;">點夥伴可以聽叫聲；按 💖 設為代表夥伴</div>
+                      <div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; justify-content:center;">
+                          <button class="gacha-cta-btn" style="height:42px; padding:0 22px; font-size:14px;" onclick="window.resetGachaMachineView()">全部收下</button>
+                      </div>
+                  </div>
+
                   <!-- 開蛋破殼與寵物揭曉層 -->
                   <div id="gachaRevealOverlay" class="gacha-reveal-overlay">
                       <div style="position:relative; width:155px; height:155px; display:flex; align-items:center; justify-content:center;">
@@ -2660,9 +2683,14 @@
                       尚未抽過扭蛋
                   </span>
               </div>
-              <button class="gacha-cta-btn" id="btnDoSummon" onclick="window.handleMainGachaBtn()" style="width:85%; max-width:260px; margin-top:2px;">
-                  轉一下把手 (10 💰)
-              </button>
+              <div style="display:flex; gap:8px; width:92%; max-width:340px; margin-top:2px;">
+                  <button class="gacha-cta-btn" id="btnDoSummon" onclick="window.handleMainGachaBtn()" style="flex:1; min-width:0;">
+                      單抽 (10 💰)
+                  </button>
+                  <button class="gacha-cta-btn gacha-multi-btn" id="btnDoSummon5" onclick="window.triggerGachaMulti(5)" style="flex:1; min-width:0;">
+                      🎰 5 連抽 (50 💰)
+                  </button>
+              </div>
           </div>
 
           <!-- 視圖 2：百種萌寵圖鑑 -->
