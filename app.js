@@ -1,3 +1,26 @@
+// 🛡️ 版本與存檔保護（v7.17.1）
+//    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
+//    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
+const APP_VERSION = '7.17.2';
+window.__saveBlocked = false;
+window.__blockSaves = function(reason, detail) {
+    if (window.__saveBlocked) return;
+    window.__saveBlocked = true;
+    console.error('⛔ 已暫停存檔：', reason, detail || '');
+    const show = () => {
+        let bar = document.getElementById('saveBlockedBar');
+        if (!bar) { bar = document.createElement('div'); bar.id = 'saveBlockedBar'; document.body.appendChild(bar); }
+        bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#b91c1c;color:#fff;padding:10px 16px;font-weight:900;font-size:15px;line-height:1.5;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.3);';
+        bar.innerHTML = `⛔ ${reason}<br><span style="font-weight:700;font-size:13px;">為了保護資料，這次已暫停存檔，雲端資料不會被改。請按 <b>Ctrl＋Shift＋R</b>（Mac：<b>Cmd＋Shift＋R</b>）強制重新整理。${detail ? `<br>錯誤：${String(detail).replace(/</g, '&lt;').slice(0, 160)}` : ''}</span>`;
+    };
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+};
+(function checkHtmlVersion() {
+    const meta = document.querySelector('meta[name="app-version"]');
+    const htmlVer = meta ? meta.content : '(舊版)';
+    if (htmlVer !== APP_VERSION) window.__blockSaves(`網頁檔和程式檔版本不一致（網頁 ${htmlVer}／程式 ${APP_VERSION}），瀏覽器可能還留著舊檔案`);
+})();
+
 // 🛡️ 防 XSS：所有要塞進 innerHTML 的使用者文字（姓名、委託標題、原因…）都先經過這裡
 function escapeHtml(v) {
     return String(v == null ? '' : v)
@@ -286,6 +309,7 @@ function getRankHtml(exp) {
     }
 
     let isDirty = false;
+    let loadedCounts = null;   // 🛡️ 載入時雲端有幾位學生、幾件委託（防止被大量清空）
     let lastSyncedState = { core: '', assignments: '', attendance: '', logs: '' }; 
 
 // ============================================================
@@ -1833,6 +1857,7 @@ function getRankHtml(exp) {
     });
 
     function triggerAutoSave() {
+        if (window.__saveBlocked) { updateSaveStatus('error', '已暫停存檔'); return; }
         ensureStudentTokens();  // 🔐 新同學自動有專屬代碼；離開名冊的座號代碼作廢
         trackStatusChanges();   // 📊 記錄今日批改／消滅（在備份與上傳之前）
         if (currentUser) {
@@ -1947,6 +1972,203 @@ function getRankHtml(exp) {
         }
     }
 
+    // 💾 備份：①超過 7 天沒「備份下載」就在角落提醒 ②雲端每週自動留一份（users/{uid}/data/weeklyBackup），可在執務室還原
+    const BACKUP_EVERY_DAYS = 7;
+    function ymdDiffDays(a, b) {
+        const p = s => { const [y, m, d] = String(s).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+        return Math.round((p(b) - p(a)) / 86400000);
+    }
+    let backupReminderShown = false;
+    function maybeBackupReminder() {
+        if (backupReminderShown || !data || !Array.isArray(data.roster) || data.roster.length === 0) return;
+        const today = getTaipeiDateString();
+        const last = data.settings && data.settings.lastBackupDownload;
+        const days = last ? ymdDiffDays(last, today) : null;
+        if (days !== null && days < BACKUP_EVERY_DAYS) return;
+        try { if (sessionStorage.getItem('guild_backup_snooze') === today) return; } catch (e) {}
+        backupReminderShown = true;
+        document.getElementById('backupReminder')?.remove();
+        const box = document.createElement('div');
+        box.id = 'backupReminder'; box.className = 'backup-reminder no-print';
+        box.innerHTML = `<div class="br-text">💾 ${days === null ? '還沒有下載過公會備份' : `已經 ${days} 天沒有下載備份了`}<small>雲端也會每週自動留一份，誤刪時可以到執務室還原</small></div>
+            <div class="br-btns"><button class="btn sm" id="brDownload"><i class="bi bi-cloud-arrow-down-fill"></i> 現在下載</button><button class="btn sm ghost" id="brLater">今天先不要</button></div>`;
+        document.body.appendChild(box);
+        box.querySelector('#brDownload').onclick = () => document.getElementById('btnExportJSON').click();
+        box.querySelector('#brLater').onclick = () => { try { sessionStorage.setItem('guild_backup_snooze', today); } catch (e) {} box.remove(); };
+    }
+    window.markBackupDownloaded = function() {
+        if (!data.settings) data.settings = {};
+        data.settings.lastBackupDownload = getTaipeiDateString();
+        triggerAutoSave();
+        document.getElementById('backupReminder')?.remove();
+    };
+    const weeklyBackupRef = () => doc(db, "users", currentUser.uid, "data", "weeklyBackup");
+    let weeklyBackupChecked = false;
+    async function maybeWeeklyCloudBackup() {
+        if (weeklyBackupChecked || window.__saveBlocked || !currentUser || !data || !Array.isArray(data.roster) || data.roster.length === 0) return;
+        weeklyBackupChecked = true;
+        try {
+            const snap = await getDoc(weeklyBackupRef());
+            const old = snap.exists() ? snap.data() : null;
+            const today = getTaipeiDateString();
+            if (old && old.savedDate && ymdDiffDays(old.savedDate, today) < BACKUP_EVERY_DAYS) { updateCloudBackupLabel(old.savedDate); return; }
+            // 🛡️ 保護：資料突然少很多（例如剛按了全部重置）就不覆蓋舊備份
+            const nowAssign = (data.assignments || []).length;
+            const intentional = data.settings && data.settings.dataResetAt && old && data.settings.dataResetAt >= old.savedDate;   // 學期整理、清空委託是老師自己按的，照常備份
+            if (!intentional && old && (old.rosterCount > 0 && data.roster.length < old.rosterCount * 0.5 || old.assignCount > 4 && nowAssign < old.assignCount * 0.5)) { updateCloudBackupLabel(old.savedDate); return; }
+            let copy = JSON.parse(JSON.stringify(data));
+            let json = JSON.stringify(copy);
+            const bytes = t => new Blob([t]).size;
+            if (bytes(json) > 1000000) { copy.expLogs = (copy.expLogs || []).slice(-200); json = JSON.stringify(copy); }
+            if (bytes(json) > 1000000) { console.warn('週備份太大，略過'); return; }
+            await setDoc(weeklyBackupRef(), { savedDate: today, savedAt: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), rosterCount: data.roster.length, assignCount: nowAssign, json });
+            updateCloudBackupLabel(today);
+        } catch (e) { console.warn('週備份失敗', e); weeklyBackupChecked = false; }
+    }
+    function updateCloudBackupLabel(dateStr) {
+        const b = document.getElementById('btnRestoreCloudBackup');
+        if (b) b.title = dateStr ? `還原雲端自動週備份（${dateStr}）` : '還原雲端自動週備份';
+    }
+    window.restoreCloudBackup = async function() {
+        try {
+            const snap = await getDoc(weeklyBackupRef());
+            if (!snap.exists() || !snap.data().json) { showToast('☁️ 雲端還沒有週備份（第一次使用後隔天就會有）'); return; }
+            const b = snap.data();
+            const imported = JSON.parse(b.json);
+            if (!imported.roster || !Array.isArray(imported.roster)) throw new Error('備份內容格式不正確');
+            const msg = `☁️ 雲端週備份：${b.savedAt || b.savedDate}\n（${imported.roster.length} 位學生、${(imported.assignments || []).length} 件委託）\n\n⚠️ 還原會用這份覆蓋目前公會的所有資料，這段時間之後的登記都會不見。\n建議先按「備份下載」存一份目前的資料。\n\n確定要還原嗎？`;
+            if (!confirm(msg)) return;
+            data = imported;
+            if (!data.settings) data.settings = {};
+            data.settings.dataResetAt = getTaipeiDateString();
+            triggerAutoSave();
+            onDataLoaded();
+            showToast('✅ 已還原雲端週備份，並同步到雲端');
+            document.getElementById('adminProfileModal').classList.remove('show');
+        } catch (e) {
+            console.error(e);
+            alert('❌ 讀取雲端週備份失敗：' + (e.message || e));
+        }
+    };
+
+    // 🛟 從學生小屋救回名冊：老師端資料被蓋掉時，用每位學生小屋裡的資料（座號、姓名、等級、金幣、萌寵、還沒交的作業）重建
+    //    ① 先試著列出全部學生小屋（firestore.rules 要允許老師 list）；② 不行就讓老師貼上學生連結
+    const DEFAULT_NAMES = new Set(['勇者A', '法師B', '弓手C']);
+    let rescueDocs = [];   // [{ token, lastUpdated, student, revoked, pick }]
+    window.openRescueTool = function() {
+        document.getElementById('rescueModal').classList.add('show');
+        document.getElementById('adminProfileModal')?.classList.remove('show');
+        rescueDocs = [];
+        renderRescue('loading');
+        window.rescueListAll();
+    };
+    window.rescueListAll = async function() {
+        try {
+            const mod = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+            const snap = await mod.getDocs(mod.collection(db, "public_boards", currentUser.uid, "students"));
+            const list = [];
+            snap.forEach(d => list.push({ token: d.id, ...d.data() }));
+            addRescueDocs(list);
+            renderRescue();
+        } catch (e) {
+            console.warn('列出學生小屋失敗', e);
+            renderRescue(e.code === 'permission-denied' ? 'denied' : 'error', e.message || e);
+        }
+    };
+    window.rescueFromLinks = async function() {
+        const text = document.getElementById('rescueLinks').value;
+        const tokens = [...new Set((text.match(/[?&]k=([A-Za-z0-9_-]{10,})/g) || []).map(m => m.replace(/^[?&]k=/, '')).concat(
+            text.split(/\s+/).filter(t => /^[A-Za-z0-9_-]{16,40}$/.test(t))))];
+        if (!tokens.length) { showToast('⚠️ 沒有找到學生連結（網址裡要有 k=…）'); return; }
+        const list = [];
+        for (const t of tokens) {
+            try { const d = await getDoc(doc(db, "public_boards", currentUser.uid, "students", t)); if (d.exists()) list.push({ token: t, ...d.data() }); } catch (e) {}
+        }
+        addRescueDocs(list);
+        renderRescue();
+        showToast(`🔎 讀到 ${list.length} / ${tokens.length} 個學生小屋`);
+    };
+    function addRescueDocs(list) {
+        list.forEach(x => {
+            if (!x.student || x.revoked || rescueDocs.some(r => r.token === x.token)) return;
+            rescueDocs.push({ token: x.token, lastUpdated: x.lastUpdated || '', student: x.student, pick: false });
+        });
+        // 每個座號挑一份：不是預設名字（勇者A…）的優先，再來是比較新的
+        const bySeat = {};
+        rescueDocs.forEach(r => { const k = String(r.student.no); (bySeat[k] = bySeat[k] || []).push(r); });
+        Object.values(bySeat).forEach(arr => {
+            arr.forEach(r => r.pick = false);
+            arr.sort((a, b) => (DEFAULT_NAMES.has(a.student.name) - DEFAULT_NAMES.has(b.student.name)) || ((b.student.exp || 0) - (a.student.exp || 0)));
+            if (!DEFAULT_NAMES.has(arr[0].student.name)) arr[0].pick = true;
+        });
+        rescueDocs.sort((a, b) => (parseInt(a.student.no, 10) || 0) - (parseInt(b.student.no, 10) || 0));
+    }
+    function renderRescue(state, msg) {
+        const body = document.getElementById('rescueBody');
+        const linkBox = `<details ${state === 'denied' ? 'open' : ''} style="margin-top:10px;"><summary style="cursor:pointer; font-weight:900;">📋 用學生連結補找（貼上學生小屋的網址，一行一個）</summary>
+            <textarea id="rescueLinks" rows="5" style="width:100%; margin-top:6px; font-size:12px;" placeholder="https://…/student.html?uid=…&k=…"></textarea>
+            <button class="btn sm" style="margin-top:6px;" onclick="window.rescueFromLinks()">讀取這些連結</button></details>`;
+        if (state === 'loading') { body.innerHTML = '<p style="font-weight:900;">🔎 正在找學生小屋的資料…</p>'; return; }
+        let head = '';
+        if (state === 'denied') head = `<div class="rescue-warn">🔒 資料庫規則不允許列出全班的學生小屋。<br>請到 Firebase 控制台把 firestore.rules 換成 v7.17.2 附的新版（只多一行：老師本人可以列出自己班的學生小屋），發布後再按「重新尋找」。<br>或者在下面貼上學生小屋的連結。</div><button class="btn sm ghost" onclick="window.rescueListAll()">🔄 重新尋找</button>`;
+        else if (state === 'error') head = `<div class="rescue-warn">讀取失敗：${escapeHtml(String(msg || ''))}</div><button class="btn sm ghost" onclick="window.rescueListAll()">🔄 重新尋找</button>`;
+        const picked = rescueDocs.filter(r => r.pick);
+        const debtKeys = new Set(); picked.forEach(r => (r.student.debts || []).forEach(d => debtKeys.add(`${d.date}|${d.title}`)));
+        const rows = rescueDocs.map((r, k) => {
+            const st = r.student, dflt = DEFAULT_NAMES.has(st.name);
+            return `<tr class="${r.pick ? '' : 'off'}"><td><input type="checkbox" ${r.pick ? 'checked' : ''} onchange="window.rescueTogglePick(${k}, this.checked)"></td>
+                <td><b>${escapeHtml(String(st.no))}</b></td><td>${escapeHtml(st.name)}${dflt ? ' <span class="rescue-tag">預設名字</span>' : ''}</td>
+                <td>${st.exp || 0}</td><td>${st.coins || 0}</td><td>${(st.pets || []).length}</td><td>${(st.debts || []).length}</td>
+                <td style="font-size:11px; opacity:.7;">${escapeHtml(r.lastUpdated || '')}</td></tr>`;
+        }).join('');
+        body.innerHTML = head + (rescueDocs.length ? `
+            <p style="margin:8px 0; font-weight:900;">找到 ${rescueDocs.length} 份學生小屋，勾選 ${picked.length} 位要救回（同一個座號只能勾一份）。</p>
+            <div style="max-height:46vh; overflow:auto; border:1px solid var(--tbl-border); border-radius:8px;">
+            <table class="rescue-table"><thead><tr><th></th><th>座號</th><th>姓名</th><th>EXP</th><th>金幣</th><th>萌寵</th><th>欠交</th><th>最後同步</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div style="font-size:12px; color:var(--muted); font-weight:bold; margin:8px 0; line-height:1.6;">
+            救回：座號、姓名、EXP、金幣、萌寵與代表夥伴、學生連結（QR Code 不用重印），以及還沒交／要訂正的作業 ${debtKeys.size} 件（其他人在這些作業會先標成綠燈）。<br>
+            救不回：已經全部完成的舊委託、出缺席、加扣分日誌、科任老師與加扣分項目、座位圖。</div>
+            <button class="btn" ${picked.length ? '' : 'disabled'} onclick="window.rescueApply()"><i class="bi bi-life-preserver"></i> 用這 ${picked.length} 位重建名冊</button>` : '') + linkBox;
+    }
+    window.rescueTogglePick = function(k, on) {
+        const r = rescueDocs[k]; if (!r) return;
+        if (on) rescueDocs.forEach(x => { if (String(x.student.no) === String(r.student.no)) x.pick = false; });
+        r.pick = on;
+        renderRescue();
+    };
+    window.rescueApply = function() {
+        const picked = rescueDocs.filter(r => r.pick).sort((a, b) => (parseInt(a.student.no, 10) || 0) - (parseInt(b.student.no, 10) || 0));
+        if (!picked.length) return;
+        if (!confirm(`🛟 用 ${picked.length} 位學生的小屋資料重建名冊？\n\n目前老師端的名冊和委託（${data.roster.length} 位、${data.assignments.length} 件）會被取代。\n建議先按「備份下載」存一份目前的狀態。`)) return;
+        const oldTokens = Object.values(getStudentTokens());
+        const roster = picked.map(r => {
+            const st = r.student;
+            return { no: st.no, name: st.name, exp: st.exp || 0, coins: st.coins || 0, maxExp: st.exp || 0, group: 1, pets: Array.isArray(st.pets) ? st.pets.slice() : [], activePet: st.activePet || null };
+        });
+        // 還沒交／要訂正的作業 → 重建委託（同一天、同名稱的合成一件）
+        const map = new Map();
+        picked.forEach((r, i) => (r.student.debts || []).forEach(d => {
+            const key = `${d.date}|${d.title}`;
+            if (!map.has(key)) map.set(key, { title: d.title, subject: d.subject || '', date: d.date, st: {} });
+            map.get(key).st[i] = d.st === 2 ? 2 : 0;
+        }));
+        let id = Date.now();
+        const assignments = [...map.values()].sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(x => ({
+            id: id++, title: x.title, subject: x.subject === '一般' ? '' : x.subject, teacher: (data.teachers && data.teachers[0]) || '導師', date: x.date,
+            assignedIndices: 'all', statuses: roster.map((_, i) => (i in x.st) ? x.st[i] : 3), earnedExp: {}, cheered: false, rescued: true }));
+        data.roster = roster;
+        data.assignments = assignments;
+        if (!data.settings) data.settings = {};
+        data.settings.studentTokens = {};
+        picked.forEach(r => { data.settings.studentTokens[String(r.student.no)] = r.token; });
+        const keep = new Set(picked.map(r => r.token));
+        data.settings.revokedTokens = (data.settings.revokedTokens || []).filter(t => !keep.has(t)).concat(oldTokens.filter(t => !keep.has(t)));
+        data.settings.dataResetAt = getTaipeiDateString();
+        triggerAutoSave(); renderAll();
+        document.getElementById('rescueModal').classList.remove('show');
+        showToast(`🛟 已救回 ${roster.length} 位學生、${assignments.length} 件還沒完成的委託！15 秒後自動存到雲端`);
+    };
+
     // 🔐 發布學生資料：每位學生一份獨立文件（路徑含專屬代碼），只有自己的作業；
     //    舊的全班名單文件清空，不再公開任何姓名
     const publishedStudentCache = {};
@@ -1963,7 +2185,9 @@ function getRankHtml(exp) {
             const token = tokens[String(s.no)];
             if (!token) return;
             const debts = getStudentDebts(i).map(({ a, st }) => ({ title: a.title, st: st, subject: a.subject || '一般', date: a.date }));
-            const student = { no: s.no, name: s.name, exp: s.exp || 0, coins: s.coins || 0, pets: s.pets || [], activePet: s.activePet || null, debts };
+            const wr = buildWeeklyReport(i);
+            const week = wr ? { from: wr.from, to: wr.to, total: wr.total, onTime: wr.onTime, done: wr.done, fast: wr.fast, exp: wr.exp, coins: wr.coins } : null;
+            const student = { no: s.no, name: s.name, exp: s.exp || 0, coins: s.coins || 0, pets: s.pets || [], activePet: s.activePet || null, debts, week, shop: window.getShopItemsForBoard() };
             const key = JSON.stringify([student, redoHour]);
             if (publishedStudentCache[token] === key) return;   // 沒變就不重寫，省流量
             writes.push(setDoc(doc(db, "public_boards", currentUser.uid, "students", token), { v: 2, lastUpdated, redoRevealHour: redoHour, student })
@@ -2008,6 +2232,7 @@ function getRankHtml(exp) {
 
     async function syncToCloud() {
         if (!currentUser || !isDirty || syncConflictPending) return;
+        if (window.__saveBlocked) { updateSaveStatus('error', '已暫停存檔'); return; }
         if (isSyncing) { syncQueued = true; return; }
         isSyncing = true;
         const versionAtStart = dirtyVersion;
@@ -2021,6 +2246,14 @@ function getRankHtml(exp) {
                 if (lastSyncedState[k] !== strs[k]) changedKeys.push(k);
             });
 
+            // 🛡️ 資料突然大量減少（學生少一半以上、委託從 5 件以上變 0 件）又不是老師自己按「清空／重置／學期整理／還原」→ 先問
+            const intentional = data.settings && data.settings.dataResetAt === getTaipeiDateString();
+            const nR = (data.roster || []).length, nA = (data.assignments || []).length;
+            if (!intentional && loadedCounts && ((loadedCounts.roster >= 4 && nR < loadedCounts.roster * 0.5) || (loadedCounts.assign >= 5 && nA === 0))) {
+                const okGo = confirm(`⚠️ 即將把雲端資料從「${loadedCounts.roster} 位學生、${loadedCounts.assign} 件委託」改成「${nR} 位學生、${nA} 件委託」。\n\n這看起來像資料不見了。\n【確定】＝ 我確定要這樣存\n【取消】＝ 不要存（建議，重新整理後再檢查）`);
+                if (!okGo) { isSyncing = false; window.__blockSaves('偵測到資料大量減少，已停止上傳'); return; }
+                loadedCounts = { roster: nR, assign: nA };
+            }
             const results = await Promise.all(changedKeys.map(k => guardedWrite(k, payloads[k])));
             results.filter(r => r.ok).forEach(r => { remoteRev[r.key] = r.next; lastSyncedState[r.key] = strs[r.key]; });
             const conflictKeys = results.filter(r => !r.ok).map(r => r.key);
@@ -2171,14 +2404,21 @@ function getRankHtml(exp) {
                 }
             } catch (e) { console.warn('本機備份檢查失敗', e); }
 
-            onDataLoaded(); updateSaveStatus(isDirty ? 'local' : 'success');
+            loadedCounts = { roster: (data.roster || []).length, assign: (data.assignments || []).length };
         } catch (error) {
             console.error("🔥 Firebase 讀取失敗:", error);
-            let errMsg = "⚠️ 資料庫連線失敗！\n\n【錯誤代碼】 " + (error.code || "無") + "\n【錯誤訊息】 " + (error.message || error);
-            alert(errMsg);
-            data = JSON.parse(JSON.stringify(defaultData)); 
-            onDataLoaded();
-            updateSaveStatus('error', '連線失敗 (離線模式)');
+            window.__blockSaves('讀取雲端資料失敗（' + (error.code || '連線問題') + '）', error.message || error);
+            alert("⚠️ 讀取雲端資料失敗，這次不會存檔，雲端資料沒有被改。\n\n【錯誤代碼】 " + (error.code || "無") + "\n【錯誤訊息】 " + (error.message || error) + "\n\n請檢查網路後重新整理。");
+            updateSaveStatus('error', '讀取失敗（已暫停存檔）');
+            return;
+        }
+        // 畫面出錯 ≠ 資料出錯：只停存檔、保留畫面，不會再用預設資料蓋掉雲端
+        try {
+            onDataLoaded(); updateSaveStatus(isDirty ? 'local' : 'success');
+        } catch (renderErr) {
+            console.error('🔥 畫面載入出錯:', renderErr);
+            window.__blockSaves('畫面載入時出錯', renderErr && (renderErr.message || renderErr));
+            updateSaveStatus('error', '已暫停存檔');
         }
     }
 
@@ -2260,6 +2500,8 @@ function getRankHtml(exp) {
         renderClassStars(); 
         renderAll(); 
         renderChecklists(); 
+        setTimeout(() => { maybeBackupReminder(); maybeWeeklyCloudBackup(); }, 2500);   // 💾 備份提醒＋雲端週備份
+        if (!window.__dailyAutoDone) { window.__dailyAutoDone = true; setTimeout(() => window.runDailyAuto && window.runDailyAuto(), 1200); }   // 🔁 每天固定作業
     }
 
 // ⭐ 更新常駐側邊欄的函式
@@ -2437,7 +2679,7 @@ function getRankHtml(exp) {
 
             a.statuses[sidx] = newStatus;
 
-            const todayStr = getTaipeiDateString();
+            const todayStr = effectiveEntryDay(a);   // 📝 補登模式：以前的作業今天才登記，當作「作業當天」登記
             const isSameDay = (todayStr === a.date);
             const d1 = new Date(a.date.replace(/-/g, '/'));
             const d2 = new Date(todayStr.replace(/-/g, '/'));
@@ -2464,12 +2706,14 @@ function getRankHtml(exp) {
 
             if (deltaExp !== 0) {
                 let reason = `更新任務 [${a.title}]`;
+                const lateTag = (todayStr !== getTaipeiDateString()) ? '（補登）' : '';
                 if (deltaExp > 0) {
                     if (newEarned.complete > 0 && currentEarned.complete === 0) reason = (diffDays <= 1) ? `迅速討伐 [${a.title}]` : `完成討伐 [${a.title}]`;
                     else reason = `準時回報 [${a.title}]`;
                 } else {
                     reason = `任務退回 [${a.title}]`;
                 }
+                reason += lateTag;
 
                 changeExp(sidx, deltaExp, reason, true); 
                 
@@ -2915,6 +3159,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
                                 <span style="display:inline-flex; flex-direction:column; width:12px; height:12px; border-radius:50%; border:1.2px solid #1b1426; overflow:hidden;"><span style="height:50%; background:#dff3ff;"></span><span style="height:50%; background:#ff6b7d;"></span></span>
                                 扭蛋
                             </button>
+                            <button class="btn sm ghost" style="border-radius:14px; padding:2px 8px; font-size:12px; color:#b45309; border:1.5px solid #fcd34d; background:#fffbeb; white-space:nowrap; display:inline-flex; align-items:center; gap:3px;" onclick="event.stopPropagation(); window.openCoinShop(${i})" title="用金幣兌換老師設定的獎勵">🛒 商店</button>
                         </div>
                         ${(s.pets && s.pets.length > 0) ? `<div style="margin-top:6px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
                             ${(() => {
@@ -4138,8 +4383,10 @@ document.getElementById('btnExportJSON').addEventListener('click', () => {
     
     URL.revokeObjectURL(url);
     showToast("💾 備份檔案已產生並下載");
+    window.markBackupDownloaded();
 });
 
+document.getElementById('btnRestoreCloudBackup')?.addEventListener('click', () => window.restoreCloudBackup());
 document.getElementById('btnImportJSONTrigger').addEventListener('click', () => {
     document.getElementById('ipImportJSON').click();
 });
@@ -4164,6 +4411,8 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
                 if (confirm("⚠️ 注意：還原備份將會覆蓋掉目前公會的所有資料（包含等級、任務與點名紀錄）。\n\n確定要繼續嗎？")) {
                     // 更新記憶體中的資料
                     data = importedData;
+                    if (!data.settings) data.settings = {};
+                    data.settings.dataResetAt = getTaipeiDateString();
                     
                     // 強制觸發存檔到 Firebase
                     triggerAutoSave();
@@ -4201,8 +4450,11 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
             
             const clearExp = confirm("是否要一併【清空】所有冒險者的「經驗值」與「金幣」？\n\n[確定]：連同經驗值、金幣與最高等級一起歸零\n[取消]：只刪除任務，保留現有等級與財產");
             
+ 
             data.assignments = []; 
             data.attendance = {}; 
+            if (!data.settings) data.settings = {};
+            data.settings.dataResetAt = getTaipeiDateString();
             
             if (clearExp) {
                 data.roster.forEach(s => {
@@ -4222,9 +4474,54 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
         } 
     });
     
+    // 🎓 學期結束一鍵整理：先下載（完整備份＋全部委託 CSV＋加扣分日誌 CSV），再清掉委託與日誌；等級、EXP、金幣、萌寵、名冊、座位、出缺席都保留
+    function downloadText(text, filename, type) {
+        const url = URL.createObjectURL(new Blob([text], { type }));
+        const el = document.createElement('a'); el.href = url; el.download = filename; document.body.appendChild(el); el.click(); el.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    window.semesterWrapUp = function() {
+        const [y, m] = getTaipeiDateString().split('-').map(Number);
+        const roc = y - 1911;
+        const guess = m >= 8 ? `${roc}上` : (m <= 1 ? `${roc - 1}上` : `${roc - 1}下`);
+        const nA = (data.assignments || []).length, nL = (data.expLogs || []).length;
+        const label = prompt(`🎓 學期結束一鍵整理\n\n會先下載 3 個檔案（完整備份、全部 ${nA} 件委託、${nL} 筆加扣分日誌），然後清空委託與加扣分日誌。\n等級、EXP、金幣、萌寵、名冊、座位、出缺席都會保留。\n\n請輸入這學期的名稱（會用在檔名），按確定開始：`, guess);
+        if (label === null) return;
+        const tag = (label.trim() || guess).replace(/[\\/:*?"<>|]/g, '');
+        // ① 完整備份
+        downloadText(JSON.stringify(data, null, 2), `冒險者公會_${tag}_學期備份.json`, 'application/json');
+        // ② 全部委託（含封存）
+        const order = data.roster.map((_, i) => i);
+        let csv = '\uFEFF' + ['日期', '科目', '內容', '老師', '封存'].concat(order.map(i => `${data.roster[i].no}號 ${data.roster[i].name}`)).map(csvCell).join(',') + '\n';
+        [...data.assignments].sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach(a => {
+            const idxs = a.assignedIndices || 'all';
+            csv += [a.date, a.subject || '', a.title, a.teacher || '', a.archived ? '是' : ''].concat(order.map(i => (idxs === 'all' || idxs.includes(i)) ? ['未交', '已交', '訂正', '完成'][(a.statuses || [])[i] || 0] : '—')).map(csvCell).join(',') + '\n';
+        });
+        downloadText(csv, `冒險者公會_${tag}_全部委託.csv`, 'text/csv');
+        // ③ 加扣分日誌
+        let lcsv = '\uFEFF紀錄時間,姓名,變動,原因\n';
+        (data.expLogs || []).forEach(l => { lcsv += [l.time, l.name, l.delta, l.reason].map(csvCell).join(',') + '\n'; });
+        downloadText(lcsv, `冒險者公會_${tag}_加扣分日誌.csv`, 'text/csv');
+        window.markBackupDownloaded && window.markBackupDownloaded();
+        setTimeout(() => {
+            if (!confirm(`📥 3 個檔案已經下載（請確認下載資料夾裡有看到）。\n\n現在要清空 ${nA} 件委託和 ${nL} 筆加扣分日誌嗎？\n（按取消就只下載、不清空）`)) return;
+            data.assignments = [];
+            data.expLogs = [];
+            if (!data.settings) data.settings = {};
+            data.settings.dataResetAt = getTaipeiDateString();
+            data.settings.lastSemester = tag;
+            currentAssignmentId = null;
+            triggerAutoSave(); renderAll();
+            document.getElementById('adminProfileModal').classList.remove('show');
+            showToast(`🎓 ${tag} 學期整理完成！等級、金幣和萌寵都保留，下學期繼續冒險 🎉`);
+        }, 900);
+    };
+    document.getElementById('btnSemesterWrapUp')?.addEventListener('click', () => window.semesterWrapUp());
+
     document.getElementById('btnResetAll').addEventListener('click', () => { 
         if(prompt("輸入 DESTROY 以重置一切") === "DESTROY") { 
-            data.roster = []; data.assignments = []; data.attendance = {}; data.discipline = null; data.expLogs = []; triggerAutoSave(); renderAll(); document.getElementById('adminProfileModal').classList.remove('show'); 
+            data.roster = []; data.assignments = []; data.attendance = {}; data.discipline = null; data.expLogs = []; data.settings = { ...(data.settings || {}), dataResetAt: getTaipeiDateString() }; triggerAutoSave(); renderAll(); document.getElementById('adminProfileModal').classList.remove('show'); 
         } 
     });
 
@@ -4327,7 +4624,7 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
 
     document.getElementById('btnOpenNewQuestWindowSidebar').addEventListener('click', () => { 
         resetNewAssignmentState(); 
-        document.getElementById('panelNewQuest').classList.add('show'); 
+        document.getElementById('panelNewQuest').classList.add('show'); window.renderDailyAutoList && window.renderDailyAutoList(); 
     });
 
     document.getElementById('ipTeacherSelect').addEventListener('change', (e) => {
@@ -4686,13 +4983,41 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     });
 
     // ⭐ 完美改寫：批量修改狀態邏輯，確保正確靜默發放/收回 EXP
+    // 🔄 反向清點用：把指定的人一次改成某個燈號（EXP 規則和單點一樣），只跳一次「復原」
+    window.bulkSetStatus = function(aid, idxList, s, label) {
+        const a = data.assignments.find(x => x.id == aid);
+        if (!a || !idxList.length) return 0;
+        if (!a.statuses) a.statuses = Array(data.roster.length).fill(0);
+        if (!a.earnedExp) a.earnedExp = {};
+        const snap = { st: a.statuses.slice(), ee: JSON.parse(JSON.stringify(a.earnedExp)), roster: JSON.parse(JSON.stringify(data.roster)), logs: (data.expLogs || []).length };
+        const todayStr = effectiveEntryDay(a);
+        const isSameDay = (todayStr === a.date);
+        const diffDays = schoolDaysBetween(a.date, todayStr);
+        let expSum = 0;
+        idxList.forEach(i => {
+            const cur = a.earnedExp[i] || { handIn: 0, complete: 0 };
+            const nw = { handIn: s !== 0 ? (cur.handIn || (isSameDay ? 1 : 0)) : 0, complete: s === 3 ? (cur.complete || (diffDays <= 1 ? 2 : 1)) : 0 };
+            const d = (nw.handIn + nw.complete) - (cur.handIn + cur.complete);
+            a.statuses[i] = s; a.earnedExp[i] = nw;
+            if (d !== 0) { changeExp(i, d, `${label} [${a.title}]${todayStr !== getTaipeiDateString() ? '（補登）' : ''}`, true); expSum += d; }
+        });
+        window.checkAllClearAndCheer(a);
+        triggerAutoSave(); renderAll();
+        showToast(`✅ ${label}：${idxList.length} 人已更新${expSum > 0 ? `（共 +${expSum} EXP）` : ''}`, '復原', () => {
+            a.statuses = snap.st; a.earnedExp = snap.ee; data.roster = snap.roster;
+            if (data.expLogs) data.expLogs.splice(snap.logs);
+            triggerAutoSave(); renderAll();
+        });
+        return idxList.length;
+    };
+
     function updateAllStatus(s) {
         const a = data.assignments.find(x => x.id == currentAssignmentId);
         if(a) { 
             const idxs = a.assignedIndices || 'all'; 
             let changedExp = false;
             
-            const todayStr = getTaipeiDateString();
+            const todayStr = effectiveEntryDay(a);   // 📝 補登模式：以前的作業今天才登記，當作「作業當天」登記
             const isSameDay = (todayStr === a.date);
             const d1 = new Date(a.date.replace(/-/g, '/'));
             const d2 = new Date(todayStr.replace(/-/g, '/'));
@@ -5059,6 +5384,23 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
         window.renderContactHelper();
     });
     document.getElementById('btnChClear').onclick = () => { chStamped = new Set(); window.renderContactHelper(); };
+    // 📋 複製清單：「日期 缺交名單」＋一人一行「座號：作業」，可以直接貼到 LINE 或聯絡簿通知（只有座號，沒有姓名）
+    if (document.getElementById('btnChCopy')) document.getElementById('btnChCopy').onclick = async () => {
+        const rows = [...document.querySelectorAll('#chMissingList .ch-stu')].map(l =>
+            `${l.querySelector('.ch-stu-no').innerText.replace(/：$/, '')} 號：${l.querySelector('.ch-stu-tasks').innerText}`);
+        if (!rows.length) { showToast('🎉 目前沒有人缺交，沒有東西可以複製'); return; }
+        const [y, m, d] = getTaipeiDateString().split('-').map(Number);
+        const text = `📒 ${m}/${d} 缺交名單（${rows.length} 人）\n` + rows.join('\n');
+        let ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+        if (!ok) {
+            const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;';
+            document.body.appendChild(ta); ta.select();
+            try { ok = document.execCommand('copy'); } catch (e) {}
+            ta.remove();
+        }
+        showToast(ok ? `📋 已複製 ${rows.length} 人的缺交清單，可以直接貼上` : '⚠️ 這台裝置不允許自動複製，請手動選取文字');
+    };
     document.querySelector('#panelContactHelper .tool-close').addEventListener('click', () => { chStamped = new Set(); });
     document.getElementById('missPickBar').addEventListener('click', e => {
         const b = e.target.closest('.miss-pick'); if (!b) return;
@@ -6723,9 +7065,10 @@ window.triggerGachaSpin = function() {
 };
 
 // 🎰 連抽：一次扣 count × 10 金幣（只扣一次、記一筆），抽 count 隻，結果一起翻開
-function rollGachaPet() {
+const GACHA_DUP_FP = 5;   // 抽到重複的萌寵：學生小屋裡那隻友好度 +5（學生端依「同一隻有幾隻」自動補發）
+function rollGachaPet(minRarity = 1) {
     const rand = Math.random() * 100;
-    const rarity = rand < 8 ? 3 : (rand < 40 ? 2 : 1);
+    const rarity = Math.max(minRarity, rand < 8 ? 3 : (rand < 40 ? 2 : 1));
     const candidates = gachaPool.filter(p => p.rarity === rarity);
     const poolToUse = candidates.length > 0 ? candidates : gachaPool;
     return poolToUse[Math.floor(Math.random() * poolToUse.length)];
@@ -6739,12 +7082,16 @@ window.triggerGachaMulti = function(count = 5) {
     const cost = SUMMON_COST * count;
     if ((student.coins || 0) < cost) { showToast(`⚠️ ${count} 連抽需要 ${cost} 金幣，還差 ${cost - (student.coins || 0)} 枚`); updateGachaHeaderAndStats(); return; }
 
+    if (!confirm(`🎰 確定要幫【${student.name}】${count} 連抽嗎？\n\n會扣 ${cost} 金幣（剩 ${(student.coins || 0) - cost} 枚），抽了就不能復原。`)) return;
     window.changeCoin(sidx, -cost, `扭蛋 ${count} 連抽`, true);
     if (!Array.isArray(student.pets)) student.pets = [];
     const ownedMap = getStudentOwnedMap(student);
     const results = [];
+    let gotRare = false;
     for (let k = 0; k < count; k++) {
-        const pet = rollGachaPet();
+        // 🛡️ 保底：前面都是「普通」時，最後一隻至少是「稀有」
+        const pet = rollGachaPet((k === count - 1 && !gotRare && count >= 5) ? 2 : 1);
+        if (pet.rarity >= 2) gotRare = true;
         const n = (ownedMap[pet.id] || 0) + 1;
         ownedMap[pet.id] = n;
         results.push({ pet, isNew: n === 1, count: n });
@@ -6770,7 +7117,7 @@ window.triggerGachaMulti = function(count = 5) {
         grid.innerHTML = results.map((r, k) => {
             const meta = GACHA_RARITY_META[r.pet.rarity] || GACHA_RARITY_META[1];
             return `<div class="gacha-multi-card" style="border-color:${meta.color}; animation-delay:${k * 0.28}s;">
-                ${r.isNew ? '<span class="gm-new">NEW!</span>' : ''}
+                ${r.isNew ? '<span class="gm-new">NEW!</span>' : `<span class="gm-new gm-dup">重複 💗+${GACHA_DUP_FP}</span>`}
                 <img src="${r.pet.sit || ''}" alt="${escapeHtml(r.pet.name)}" class="pixel-pet" onclick="window.playPetCryByKind('${r.pet.kind}')">
                 <span class="gm-rar" style="background:${meta.color};">${meta.label}</span>
                 <span class="gm-name">${escapeHtml(r.pet.name)}</span>
@@ -6851,7 +7198,7 @@ window.openDroppedCapsule = function() {
         document.getElementById('gachaRevealNo').innerText = `No.${String(pet.id).padStart(3, '0')}`;
         document.getElementById('gachaRevealName').innerText = pet.name;
         document.getElementById('gachaRevealKind').innerText = `種類：${pet.kind === 'dog' ? '狗狗 🐶' : '貓咪 🐱'}　品種：${pet.name}`;
-        document.getElementById('gachaRevealBadge').innerText = isNew ? '🎉 收藏成功！新夥伴！' : `收藏成功・第 ${count} 隻`;
+        document.getElementById('gachaRevealBadge').innerText = isNew ? '🎉 收藏成功！新夥伴！' : `重複了！第 ${count} 隻 → 牠的友好度 +${GACHA_DUP_FP} 💗（學生小屋）`;
 
         infoBox.style.display = 'flex';
         playStarSound();
@@ -7111,6 +7458,142 @@ window.StepContactBookPage = function(delta) {
     if (ipTitle) ipTitle.value = titleStr;
 };
 
+// 🛒 金幣商店：老師自訂品項與價格；在學生卡片按「商店」幫他兌換（扣金幣、記錄、可復原）。學生端只看價目表。
+const DEFAULT_SHOP_ITEMS = [
+    { emoji: '💺', name: '換座位一天', price: 30 },
+    { emoji: '👩‍🏫', name: '當一次小老師', price: 20 },
+    { emoji: '📝', name: '免寫一項作業', price: 50 },
+    { emoji: '🎵', name: '選下課音樂', price: 10 },
+    { emoji: '🍱', name: '和老師吃午餐', price: 80 },
+];
+function getShopItems() {
+    if (!data.settings || typeof data.settings !== 'object') data.settings = {};
+    if (!Array.isArray(data.settings.shopItems)) data.settings.shopItems = DEFAULT_SHOP_ITEMS.map(x => ({ ...x }));
+    return data.settings.shopItems;
+}
+window.getShopItemsForBoard = () => getShopItems().map(x => ({ emoji: x.emoji || '🎁', name: x.name, price: x.price | 0 }));
+let shopStudentIdx = null, shopEditing = false;
+window.openCoinShop = function(sidx = null) {
+    shopStudentIdx = (sidx === null || sidx === undefined) ? null : sidx;
+    shopEditing = false;
+    window.renderCoinShop();
+    document.getElementById('coinShopModal').classList.add('show');
+};
+window.renderCoinShop = function() {
+    const items = getShopItems();
+    const s = shopStudentIdx !== null ? data.roster[shopStudentIdx] : null;
+    document.getElementById('shopWho').innerHTML = s
+        ? `幫 <b>${escapeHtml(String(s.no))} 號 ${escapeHtml(s.name)}</b> 兌換・目前 <b style="color:#b45309;">💰 ${s.coins || 0}</b>`
+        : '價目表（在冒險者狀態的學生卡片按「🛒 商店」就能幫他兌換）';
+    document.getElementById('btnShopEdit').innerHTML = shopEditing ? '<i class="bi bi-check-lg"></i> 編輯完成' : '<i class="bi bi-pencil"></i> 編輯品項';
+    const list = document.getElementById('shopList');
+    if (shopEditing) {
+        list.innerHTML = items.map((it, k) => `<div class="shop-row editing">
+            <input class="shop-emoji" value="${escapeHtml(it.emoji || '🎁')}" maxlength="4" onchange="window.editShopItem(${k}, 'emoji', this.value)">
+            <input class="shop-name" value="${escapeHtml(it.name)}" maxlength="20" onchange="window.editShopItem(${k}, 'name', this.value)">
+            <input class="shop-price" type="number" min="1" max="999" value="${it.price | 0}" onchange="window.editShopItem(${k}, 'price', this.value)"><span>💰</span>
+            <button class="btn sm ghost" style="color:#ef4444;" onclick="window.removeShopItem(${k})" title="刪除"><i class="bi bi-trash"></i></button>
+        </div>`).join('') + `<button class="btn sm ghost" style="width:100%; justify-content:center; border-style:dashed;" onclick="window.addShopItem()"><i class="bi bi-plus-lg"></i> 新增品項</button>`;
+        return;
+    }
+    if (!items.length) { list.innerHTML = '<p style="text-align:center; color:var(--muted); font-weight:bold;">還沒有品項，按「編輯品項」新增。</p>'; return; }
+    list.innerHTML = items.map((it, k) => {
+        const lack = s ? Math.max(0, (it.price | 0) - (s.coins || 0)) : 0;
+        return `<div class="shop-row">
+            <span class="shop-emoji-big">${escapeHtml(it.emoji || '🎁')}</span>
+            <span class="shop-item-name">${escapeHtml(it.name)}</span>
+            <span class="shop-item-price">💰 ${it.price | 0}</span>
+            ${s ? `<button class="btn sm" ${lack ? 'disabled' : ''} onclick="window.redeemShopItem(${k})">${lack ? `還差 ${lack}` : '兌換'}</button>` : ''}
+        </div>`;
+    }).join('');
+};
+window.redeemShopItem = function(k) {
+    const it = getShopItems()[k], s = data.roster[shopStudentIdx];
+    if (!it || !s) return;
+    if ((s.coins || 0) < it.price) { showToast(`⚠️ ${s.name} 的金幣不夠，還差 ${it.price - (s.coins || 0)} 枚`); return; }
+    if (!confirm(`🛒 幫【${s.name}】兌換「${it.name}」？\n\n扣 ${it.price} 金幣（剩 ${(s.coins || 0) - it.price} 枚）`)) return;
+    window.changeCoin(shopStudentIdx, -(it.price | 0), `🛒 兌換：${it.name}`);
+    window.renderCoinShop();
+};
+window.editShopItem = function(k, field, val) {
+    const it = getShopItems()[k]; if (!it) return;
+    if (field === 'price') it.price = Math.max(1, Math.min(999, parseInt(val, 10) || 1));
+    else if (field === 'name') it.name = String(val).trim().slice(0, 20) || '獎勵';
+    else it.emoji = String(val).trim().slice(0, 4) || '🎁';
+    triggerAutoSave();
+};
+window.addShopItem = function() { getShopItems().push({ emoji: '🎁', name: '新獎勵', price: 10 }); triggerAutoSave(); window.renderCoinShop(); };
+window.removeShopItem = function(k) {
+    const it = getShopItems()[k]; if (!it) return;
+    if (!confirm(`刪除「${it.name}」？`)) return;
+    getShopItems().splice(k, 1); triggerAutoSave(); window.renderCoinShop();
+};
+window.toggleShopEdit = function() { shopEditing = !shopEditing; window.renderCoinShop(); };
+
+// 🔁 每天固定的作業：上課日第一次打開老師端時自動發布（週六日不發；網頁沒打開就不會發）
+function getDailyAutoList() {
+    if (!data.settings || typeof data.settings !== 'object') data.settings = {};
+    if (!Array.isArray(data.settings.dailyAuto)) data.settings.dailyAuto = [];
+    return data.settings.dailyAuto;
+}
+window.runDailyAuto = function(force = false) {
+    const list = getDailyAutoList();
+    const today = getTaipeiDateString();
+    if (!list.length || isWeekendYMD(today)) return 0;
+    if (!force && data.settings.dailyAutoLast === today) return 0;
+    const md = formatShortDateMD(today);
+    const made = [];
+    const usedIds = new Set(data.assignments.map(a => a.id));
+    let newId = Date.now();
+    list.forEach(it => {
+        const title = `${md} ${it.title}`;
+        if (data.assignments.some(a => a.date === today && a.title === title)) return;   // 已經有了就不重複發
+        while (usedIds.has(newId)) newId++;
+        usedIds.add(newId);
+        if (it.teacher && !data.teachers.includes(it.teacher)) data.teachers.push(it.teacher);
+        data.assignments.push({ id: newId, title, teacher: it.teacher || (data.teachers[0] || '導師'), subject: it.subject || '', date: today,
+            assignedIndices: 'all', statuses: Array(data.roster.length).fill(0), cheered: false, auto: true });
+        made.push(title);
+    });
+    data.settings.dailyAutoLast = today;
+    triggerAutoSave();
+    if (made.length) { renderAll(); showToast(`🔁 已自動發布今天的固定作業：${made.join('、')}`); }
+    return made.length;
+};
+window.renderDailyAutoList = function() {
+    const box = document.getElementById('dailyAutoList');
+    if (!box) return;
+    const list = getDailyAutoList();
+    box.innerHTML = list.length
+        ? list.map((it, k) => `<span class="daily-chip">${it.subject ? `[${escapeHtml(it.subject)}] ` : ''}每天 ${escapeHtml(it.title)}<small>${escapeHtml(it.teacher || '')}</small><button type="button" onclick="window.removeDailyAuto(${k})" title="不再自動發布">×</button></span>`).join('')
+        : '<span style="font-size:12px; color:var(--muted); font-weight:bold;">還沒有設定。上課日第一次打開老師端時，會自動發布這裡的作業（週六日不發）。</span>';
+};
+window.addDailyAutoFromForm = function(kind) {
+    const list = getDailyAutoList();
+    let item;
+    if (kind === 'contact') {
+        const t = document.getElementById('ipContactTeacher')?.value || (data.teachers && data.teachers[0]) || '導師';
+        item = { title: '聯絡簿', subject: '聯絡簿', teacher: t };
+    } else {
+        let title = (document.getElementById('ipTitle')?.value || '').trim().replace(/^\d{1,2}\/\d{1,2}\s*/, '');
+        if (!title) { showToast('⚠️ 先在上面輸入任務名稱（例如「閱讀 20 分鐘」），再按這個按鈕'); return; }
+        let t = document.getElementById('ipTeacherSelect')?.value;
+        if (t === 'custom') t = (document.getElementById('ipTeacherCustom')?.value || '').trim();
+        item = { title, subject: document.getElementById('selSubject')?.value || '', teacher: t || (data.teachers[0] || '導師') };
+    }
+    if (list.some(x => x.title === item.title && x.subject === item.subject)) { showToast('這件已經在每天自動清單裡了'); return; }
+    list.push(item);
+    triggerAutoSave();
+    window.renderDailyAutoList();
+    showToast(`🔁 已設定：上課日每天自動發布「${item.title}」`);
+};
+window.removeDailyAuto = function(k) {
+    const list = getDailyAutoList();
+    const it = list.splice(k, 1)[0];
+    triggerAutoSave(); window.renderDailyAutoList();
+    if (it) showToast(`已取消每天自動發布「${it.title}」`);
+};
+
 window.quickCreateContactBookQuest = function() {
     let t = document.getElementById('ipContactTeacher')?.value;
     if (!t) t = (data.teachers && data.teachers[0]) ? data.teachers[0] : '公會長';
@@ -7250,6 +7733,145 @@ function isTodayRedoCrownExempt(a, st) {
     const today = getTaipeiDateString();
     return a.date <= today && today < nextSchoolDayAfter(a.date);
 }
+
+// 📝 補登模式：打開後，以前的作業「今天才登記」也當作作業當天登記（算當天交、隔天內完成）
+window.__lateEntry = false;
+function effectiveEntryDay(a) {
+    const today = getTaipeiDateString();
+    return (window.__lateEntry && a && a.date && a.date < today) ? a.date : today;
+}
+window.toggleLateEntry = function() {
+    window.__lateEntry = !window.__lateEntry;
+    const b = document.getElementById('btnLateEntry');
+    if (b) { b.classList.toggle('on', window.__lateEntry); b.innerHTML = window.__lateEntry ? '<i class="bi bi-pencil-square"></i> 補登中（算當天交）' : '<i class="bi bi-pencil-square"></i> 補登'; }
+    document.body.classList.toggle('late-entry-on', window.__lateEntry);
+    showToast(window.__lateEntry ? '📝 補登模式開啟：以前的作業今天點，也算「作業當天就交」' : '📝 補登模式已關閉，回到一般規則');
+};
+
+// 🔄 反向清點：只點「沒交」的人，按完成後其他目前灰燈的人一起變黃燈
+let reverseCount = null;   // { aid, missing:Set }
+window.startReverseCount = function() {
+    const aid = currentAssignmentId;
+    const a = data.assignments.find(x => x.id == aid);
+    if (!a) return;
+    reverseCount = { aid: a.id, missing: new Set() };
+    renderHomeView();
+};
+window.cancelReverseCount = function() { reverseCount = null; renderHomeView(); };
+window.finishReverseCount = function() {
+    if (!reverseCount) return;
+    const a = data.assignments.find(x => x.id == reverseCount.aid);
+    const idx = a ? reverseCountTargets(a).filter(i => !reverseCount.missing.has(i)) : [];
+    const missingN = reverseCount.missing.size;
+    reverseCount = null;
+    if (a && idx.length) window.bulkSetStatus(a.id, idx, 1, '反向清點・已交');
+    else renderHomeView();
+    if (a && missingN) setTimeout(() => showToast(`📋 ${missingN} 人維持未交（灰燈）`), 1800);
+};
+function reverseCountTargets(a) {
+    const idxs = a.assignedIndices || 'all';
+    return data.roster.map((_, i) => i).filter(i => (idxs === 'all' || idxs.includes(i)) && (((a.statuses || [])[i] || 0) === 0));
+}
+function renderReverseCountBar(a) {
+    let bar = document.getElementById('reverseCountBar');
+    if (!reverseCount || !a || reverseCount.aid != a.id) { bar?.remove(); document.body.classList.remove('rc-on'); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'reverseCountBar'; bar.className = 'reverse-count-bar no-print'; document.body.appendChild(bar); }
+    document.body.classList.add('rc-on');
+    const targets = reverseCountTargets(a);
+    const willYellow = targets.filter(i => !reverseCount.missing.has(i)).length;
+    bar.innerHTML = `<div class="rc-text">🔄 反向清點【${escapeHtml(a.title)}】<small>點「沒交」的人（已點 ${reverseCount.missing.size} 人）</small></div>
+        <div class="rc-btns"><button class="btn sm ghost" onclick="window.cancelReverseCount()">取消</button>
+        <button class="btn sm" onclick="window.finishReverseCount()">完成：其他 ${willYellow} 人變黃燈</button></div>`;
+}
+
+// 📊 學生個人週報：本週（週一～週五；週末打開看的是剛過完的這一週）
+function getReportWeek(today = getTaipeiDateString()) {
+    const dow = parseYMD(today).getUTCDay();             // 0 日 … 6 六
+    const back = dow === 0 ? 6 : dow - 1;                // 回到週一
+    const from = addDaysYMD(today, -back);
+    return { from, to: addDaysYMD(from, 4) };
+}
+function getLevelOf(exp) {
+    let L = levelConfig[0];
+    for (let i = levelConfig.length - 1; i >= 0; i--) { if (exp >= levelConfig[i].exp) { L = levelConfig[i]; break; } }
+    return L;
+}
+function buildWeeklyReport(sidx, week = getReportWeek()) {
+    const s = data.roster[sidx]; if (!s) return null;
+    const { from, to } = week;
+    const r = { from, to, total: 0, onTime: 0, done: 0, fast: 0, grey: 0, redo: 0, exp: 0, coins: 0, owe: getStudentDebts(sidx).length };
+    (data.assignments || []).forEach(a => {
+        if (!a.date || a.date < from || a.date > to || !isAssignedTo(a, sidx)) return;
+        const st = (a.statuses || [])[sidx] || 0;
+        const e = (a.earnedExp || {})[sidx] || {};
+        r.total++;
+        if (e.handIn > 0) r.onTime++;
+        if (st === 3) { r.done++; if (e.complete === 2) r.fast++; }
+        if (!a.archived && st === 0) r.grey++;
+        if (!a.archived && st === 2) r.redo++;
+    });
+    (data.expLogs || []).forEach(l => {
+        if (l.name !== s.name) return;
+        const m = String(l.time || '').match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/); if (!m) return;
+        const d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+        if (d < from || addDaysYMD(to, 2) < d) return;     // 週末的加扣分也算進這一週
+        const n = parseInt(l.delta, 10) || 0;
+        if (/EXP/.test(l.delta)) r.exp += n; else if (/金幣/.test(l.delta) && n > 0) r.coins += n;
+    });
+    return r;
+}
+window.buildWeeklyReport = buildWeeklyReport;
+function weeklyReportCardHTML(sidx, r) {
+    const s = data.roster[sidx], L = getLevelOf(s.exp || 0);
+    const pct = r.total ? Math.round(r.onTime / r.total * 100) : 0;
+    const fmt = d => { const [, m, dd] = d.split('-').map(Number); return `${m}/${dd}`; };
+    const mood = r.total === 0 ? '這週沒有派發作業' : (r.owe === 0 ? '🌟 全部完成，太棒了！' : (pct >= 80 ? '👍 大部分都準時，繼續加油！' : '💪 下週一起把作業準時交出來！'));
+    const debts = getStudentDebts(sidx).slice(0, 8).map(({ a, st }) => `<li>${st === 2 ? '🟧 訂正' : '⬜ 未交'}　${escapeHtml(a.title)}<span>${escapeHtml(a.date || '')}</span></li>`).join('');
+    return `<section class="wr-card">
+      <header><div class="wr-no">${escapeHtml(String(s.no))}</div><div><h2>${escapeHtml(s.name)} 的冒險週報</h2><p>${fmt(r.from)}（一）～ ${fmt(r.to)}（五）・Lv.${L.lv} ${escapeHtml(L.rank)}</p></div></header>
+      <div class="wr-stats">
+        <div><b>${r.total}</b><span>本週作業</span></div>
+        <div><b>${r.onTime}</b><span>當天就交</span></div>
+        <div><b>${r.done}</b><span>已完成</span></div>
+        <div><b>${r.exp >= 0 ? '+' : ''}${r.exp}</b><span>EXP</span></div>
+        <div><b>+${r.coins}</b><span>金幣</span></div>
+      </div>
+      <div class="wr-bar"><i style="width:${pct}%"></i><span>當天交出 ${pct}%${r.fast ? `・隔天內完成 ${r.fast} 件` : ''}</span></div>
+      <p class="wr-mood">${mood}</p>
+      <h3>目前還要處理（${r.owe} 件）</h3>
+      ${r.owe ? `<ul class="wr-debts">${debts}${r.owe > 8 ? `<li>…還有 ${r.owe - 8} 件</li>` : ''}</ul>` : '<p class="wr-none">🎉 沒有欠交！</p>'}
+      <div class="wr-sign"><div>老師的話：</div><div>家長簽名：</div></div>
+    </section>`;
+}
+window.printWeeklyReports = function() {
+    if (!data || !data.roster || !data.roster.length) return;
+    const week = getReportWeek();
+    const order = data.roster.map((s, i) => i).sort((a, b) => (parseInt(data.roster[a].no, 10) || 0) - (parseInt(data.roster[b].no, 10) || 0));
+    const cards = order.map(i => weeklyReportCardHTML(i, buildWeeklyReport(i, week))).join('');
+    const w = window.open('', '_blank');
+    if (!w) { showToast('⚠️ 瀏覽器擋住了新分頁，請允許彈出視窗後再按一次'); return; }
+    w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>冒險週報 ${week.from}</title>
+<style>
+ @page { size: A4 portrait; margin: 10mm; }
+ * { box-sizing: border-box; } body { margin: 0; font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #3b2418; background: #f5efe4; }
+ .bar { position: sticky; top: 0; background: #78350f; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; font-weight: 800; }
+ .bar button { font: inherit; padding: 6px 16px; border-radius: 999px; border: none; background: #fbbf24; color: #3b2418; cursor: pointer; }
+ .wrap { display: flex; flex-direction: column; align-items: center; gap: 10mm; padding: 10mm 0; }
+ .wr-card { width: 190mm; height: 133mm; background: #fffdf7; border: 2.5px solid #b45309; border-radius: 6mm; padding: 6mm 8mm; display: flex; flex-direction: column; gap: 2.4mm; break-inside: avoid; page-break-inside: avoid; }
+ .wr-card:nth-child(2n) { break-after: page; page-break-after: always; }
+ header { display: flex; gap: 4mm; align-items: center; } .wr-no { width: 14mm; height: 14mm; border-radius: 50%; background: #78350f; color: #fff; display: grid; place-items: center; font-size: 7mm; font-weight: 900; flex-shrink: 0; }
+ h2 { margin: 0; font-size: 6mm; } header p { margin: .5mm 0 0; font-size: 3.4mm; font-weight: 700; color: #92400e; }
+ .wr-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; } .wr-stats div { border: 1.5px solid #fcd34d; background: #fffbeb; border-radius: 3mm; text-align: center; padding: 1.6mm 0; }
+ .wr-stats b { display: block; font-size: 6mm; } .wr-stats span { font-size: 3mm; font-weight: 700; color: #92400e; }
+ .wr-bar { position: relative; height: 6mm; border-radius: 3mm; background: #fde68a; overflow: hidden; } .wr-bar i { position: absolute; inset: 0 auto 0 0; background: #22c55e; } .wr-bar span { position: relative; display: block; text-align: center; line-height: 6mm; font-size: 3.2mm; font-weight: 800; }
+ .wr-mood { margin: 0; font-size: 4mm; font-weight: 800; } h3 { margin: 0; font-size: 3.8mm; border-bottom: 1.5px dashed #fcd34d; padding-bottom: 1mm; }
+ .wr-debts { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 6mm; font-size: 3.3mm; font-weight: 700; flex: 1; } .wr-debts li { break-inside: avoid; padding: .6mm 0; } .wr-debts span { margin-left: 2mm; color: #a16207; font-weight: 600; font-size: 2.8mm; }
+ .wr-none { margin: 0; font-size: 3.6mm; font-weight: 800; color: #15803d; flex: 1; }
+ .wr-sign { display: grid; grid-template-columns: 2fr 1fr; gap: 4mm; font-size: 3.4mm; font-weight: 800; } .wr-sign div { border-bottom: 1.5px solid #78350f; height: 9mm; display: flex; align-items: flex-end; padding-bottom: 1mm; }
+ @media print { body { background: #fff; } .bar { display: none; } .wrap { padding: 0; gap: 8mm; } }
+</style></head><body><div class="bar">📊 冒險週報（${week.from} ～ ${week.to}）・共 ${order.length} 人，A4 直式一張 2 人 <button onclick="print()">🖨️ 列印</button></div><div class="wrap">${cards}</div></body></html>`);
+    w.document.close();
+};
 
 // 📌 欠交判斷（全系統共用，改規則只要改這裡）
 //    「欠交」＝ 沒封存、有指派給這位學生、狀態是 0（未交）或 2（需訂正）
@@ -7709,6 +8331,10 @@ function renderHomeView() {
     }
 
     const currentA = activeAssigns.find(a => a.id == currentAssignmentId) || activeAssigns[0];
+    if (reverseCount && reverseCount.aid != currentA.id) reverseCount = null;   // 換了作業就取消反向清點
+    renderReverseCountBar(currentA);
+    const rcBtn = document.getElementById('btnReverseCount');
+    if (rcBtn) rcBtn.classList.toggle('on', !!reverseCount);
 
     pillsCon.innerHTML = activeAssigns.map(a => {
         const indices = a.assignedIndices || 'all';
@@ -7765,6 +8391,7 @@ function renderHomeView() {
         const partnerPet = getStudentPartnerPetObj(s, i);
         const hasPet = s.activePet || (s.pets && s.pets.length > 0);
         const isDimmed = isHomeOnlyUnfinished && (st === 1 || st === 3);
+        const rcCls = (reverseCount && isAssigned) ? (st === 0 ? (reverseCount.missing.has(i) ? ' rc-missing' : ' rc-will-yellow') : ' rc-skip') : '';
 
         let oldDebts = [];
         if (isAssigned) {
@@ -7783,7 +8410,7 @@ function renderHomeView() {
             ? `<div class="debt-badge" title="還有 ${oldDebts.length} 項其他未完成委託" onclick="window.openQuickDebtMenu(event, ${i}, '${encodeURIComponent(JSON.stringify(oldDebts))}')">${oldDebts.length}</div>`
             : '';
 
-        return `<div class="home-seat-card ${allCleared ? 'cleared-crown' : ''} ${!isAssigned ? 'not-assigned' : ''} ${isDimmed ? 'dimmed-done' : ''}" onclick="window.handleHomeSeatClick(${currentA.id}, ${i})">
+        return `<div class="home-seat-card ${allCleared ? 'cleared-crown' : ''} ${!isAssigned ? 'not-assigned' : ''} ${isDimmed ? 'dimmed-done' : ''}${rcCls}" onclick="window.handleHomeSeatClick(${currentA.id}, ${i})">
             <div style="position:relative; flex-shrink:0;">
                 ${debtBadge}
                 <div class="seat s${st}" style="width:48px; height:48px; font-size:18px;">${s.no}</div>
@@ -7810,6 +8437,14 @@ window.selectHomeQuest = function(aid) {
 window.handleHomeSeatClick = function(aid, sidx) {
     const a = data.assignments.find(x => x.id == aid);
     if (!a) return;
+    if (reverseCount && reverseCount.aid == a.id) {
+        const idxs = a.assignedIndices || 'all';
+        if (!(idxs === 'all' || idxs.includes(sidx))) return;
+        if (((a.statuses || [])[sidx] || 0) !== 0) { showToast('這位已經交了（不是灰燈），反向清點不會動他'); return; }
+        if (reverseCount.missing.has(sidx)) reverseCount.missing.delete(sidx); else reverseCount.missing.add(sidx);
+        renderHomeView();
+        return;
+    }
     const wasCleared = isStudentAllCleared(sidx);
     const curSt = (a.statuses || [])[sidx] || 0;
 

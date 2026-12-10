@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
   <title>冒險者公會-個人狀態卡</title>
+  <meta name="apple-mobile-web-app-title" content="冒險者小屋">
+  <meta name="theme-color" content="#78350f">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📜</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -955,6 +957,37 @@
       .fab-btn { width: 48px; height: 48px; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
       #stToast { bottom: 84px; }
     }
+
+    /* 📊 週報、📲 加到主畫面 */
+    .mini-actions { display: flex; gap: 8px; }
+    .mini-actions button { flex: 1; min-height: 38px; border-radius: 12px; border: 2px solid #D2B48C; background: #fff; color: #78350f; font-size: 14px; font-weight: 900; cursor: pointer; font-family: inherit; }
+    .mini-actions button:active { transform: scale(.97); }
+    body.standalone #btnAddHome { display: none; }
+    .mini-box { max-width: 460px; }
+    .mini-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 17px; font-weight: 900; color: #4a2e22; }
+    .mini-head button { background: #ef4444; color: #fff; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; font-weight: 900; cursor: pointer; }
+    .mini-scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; color: #4a2e22; }
+    .wk-range { font-size: 13px; font-weight: 800; color: #92400e; }
+    .wk-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .wk-stats div { background: #fff; border: 2px solid #fcd34d; border-radius: 14px; text-align: center; padding: 8px 2px; }
+    .wk-stats b { display: block; font-size: 22px; color: #78350f; } .wk-stats span { font-size: 12px; font-weight: 800; color: #92400e; }
+    .wk-bar { position: relative; height: 26px; border-radius: 13px; background: #fde68a; overflow: hidden; }
+    .wk-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4ade80, #16a34a); }
+    .wk-bar span { position: relative; display: block; text-align: center; line-height: 26px; font-size: 13px; font-weight: 900; }
+    .wk-mood { font-size: 16px; font-weight: 900; text-align: center; }
+    .ah-step { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 2px solid #fcd34d; border-radius: 14px; padding: 10px 12px; font-size: 15px; font-weight: 800; line-height: 1.5; }
+    .ah-step b { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: #78350f; color: #fff; display: grid; place-items: center; font-size: 14px; }
+    .ah-go { min-height: 48px; border-radius: 999px; border: none; background: #ea580c; color: #fff; font-size: 17px; font-weight: 900; cursor: pointer; font-family: inherit; }
+    .ah-note { font-size: 12.5px; font-weight: 700; opacity: .75; line-height: 1.5; }
+    @media (max-width: 767px) { .mini-actions { order: 5; } }
+
+    /* 🛒 商店價目表 */
+    .shop-coins { font-size: 16px; font-weight: 900; text-align: center; color: #78350f; }
+    .shop-item { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid #e5e7eb; border-radius: 14px; padding: 8px 10px; font-weight: 900; }
+    .shop-item.ok { border-color: #4ade80; background: #f0fdf4; }
+    .si-emoji { font-size: 24px; } .si-name { flex: 1; font-size: 15px; } .si-price { color: #b45309; white-space: nowrap; }
+    .si-tag { font-size: 11.5px; border-radius: 999px; padding: 2px 8px; background: #f3f4f6; color: #6b7280; white-space: nowrap; }
+    .shop-item.ok .si-tag { background: #22c55e; color: #fff; }
 </style>
 </head>
 <body>
@@ -1048,6 +1081,11 @@
           <div class="exp-text" id="expText">計算中...</div>
         </div>
       </div>
+      <div class="mini-actions">
+        <button type="button" id="btnWeekly" onclick="window.openWeeklyModal()">📊 週報</button>
+        <button type="button" id="btnShop" onclick="window.openShopModal()">🛒 商店</button>
+        <button type="button" id="btnAddHome" onclick="window.openAddHome()">📲 主畫面</button>
+      </div>
 
       <!-- 🏅 個人榮耀徽章櫃 -->
       <div class="badge-head" onclick="if(window.innerWidth<768)document.getElementById('contentArea').classList.toggle('badges-open')"><span>🏅 榮耀成就</span><span class="badge-count" id="badgeCount">0 / 20</span></div>
@@ -1055,7 +1093,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.15.0</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.17.2</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1111,6 +1149,28 @@
         <div class="pal-section-title">☁️ 學校、家裡都一樣</div>
         <div class="pal-sync"><div class="pal-sub" id="palCloudStatus">☁️ 正在連線雲端…</div></div>
       </div>
+    </div>
+  </div>
+
+  <!-- 📊 本週週報 -->
+  <div id="weeklyModal" class="dex-modal-overlay" onclick="window.closeMiniModal('weeklyModal')">
+    <div class="dex-modal-box mini-box" onclick="event.stopPropagation()">
+      <div class="mini-head"><span>📊 我的本週週報</span><button onclick="window.closeMiniModal('weeklyModal')">&times;</button></div>
+      <div id="weeklyBody" class="mini-scroll"></div>
+    </div>
+  </div>
+  <!-- 🛒 金幣商店（價目表） -->
+  <div id="shopModal" class="dex-modal-overlay" onclick="window.closeMiniModal('shopModal')">
+    <div class="dex-modal-box mini-box" onclick="event.stopPropagation()">
+      <div class="mini-head"><span>🛒 金幣商店</span><button onclick="window.closeMiniModal('shopModal')">&times;</button></div>
+      <div id="shopBody" class="mini-scroll"></div>
+    </div>
+  </div>
+  <!-- 📲 加到主畫面 -->
+  <div id="addHomeModal" class="dex-modal-overlay" onclick="window.closeMiniModal('addHomeModal')">
+    <div class="dex-modal-box mini-box" onclick="event.stopPropagation()">
+      <div class="mini-head"><span>📲 把小屋放到主畫面</span><button onclick="window.closeMiniModal('addHomeModal')">&times;</button></div>
+      <div id="addHomeBody" class="mini-scroll"></div>
     </div>
   </div>
 
@@ -1632,6 +1692,26 @@
       }
       palRefreshModalIfOpen();
     }
+    // 🎁 扭蛋抽到重複的夥伴：同一隻每多 1 隻，那隻友好度 +5（記在 dup，只補發一次，跨裝置取較大值）
+    const PAL_DUP_FP = 5;
+    function palApplyDupBonus(student) {
+      if (!student || !Array.isArray(student.pets)) return;
+      const cnt = {};
+      student.pets.forEach(id => { const k = parseInt(id, 10); if (k > 0) cnt[k] = (cnt[k] || 0) + 1; });
+      const d = palLoad(); const gains = [];
+      Object.entries(cnt).forEach(([id, n]) => {
+        const pet = gachaPool.find(x => x.id === parseInt(id, 10));
+        if (!pet || n < 2) return;
+        const rec = palPet(d, pet.id);
+        const extra = (n - 1) - (rec.dup || 0);
+        if (extra <= 0) return;
+        rec.fp = Math.min(9999, (rec.fp || 0) + extra * PAL_DUP_FP); rec.dup = n - 1;
+        gains.push(`${pet.name} +${extra * PAL_DUP_FP}`);
+      });
+      if (!gains.length) return;
+      palSave(d);
+      setTimeout(() => showToastMsg(`🎁 扭蛋抽到重複的夥伴！友好度 ${gains.slice(0, 3).join('、')}${gains.length > 3 ? '…' : ''} 💗`), 1600);
+    }
     function palTap() {
       const d = palLoad(); const day = palToday(d);
       if (day.taps >= PAL_GAIN.tapsPerDay) return;
@@ -1723,6 +1803,8 @@
         const rec = palPet(d, pid);
         const fp = Math.min(9999, Math.max(0, parseInt(p.fp, 10) || 0));
         if (fp > (rec.fp || 0)) { rec.fp = fp; changed = true; }
+        const dup = Math.min(999, Math.max(0, parseInt(p.dup, 10) || 0));
+        if (dup > (rec.dup || 0)) { rec.dup = dup; changed = true; }
         if (typeof p.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.last) && (!rec.last || p.last > rec.last)) { rec.last = p.last; changed = true; }
         const t = parseInt(p.t, 10) || 0;
         if (t > (rec.t || 0)) {
@@ -1754,7 +1836,7 @@
       Object.entries(d.pets).forEach(([id, p]) => {
         if ((p.fp || 0) > 0 || Object.values(p.wear || {}).some(Boolean)) {
           const wear = {}; PAL_SLOTS.forEach(sl => { if (p.wear && p.wear[sl]) wear[sl] = p.wear[sl]; });
-          pets[String(parseInt(id, 10))] = { fp: p.fp | 0, last: p.last || '', wear, t: p.t | 0 };
+          pets[String(parseInt(id, 10))] = { fp: p.fp | 0, last: p.last || '', wear, t: p.t | 0, ...(p.dup ? { dup: p.dup | 0 } : {}) };
         }
       });
       const day = palToday(d);
@@ -2498,6 +2580,9 @@
       document.getElementById('stNo').innerText = student.no;
       document.getElementById('stName').innerText = student.name;
       document.getElementById('stExp').innerText = student.exp || 0;
+      currentWeek = student.week || null;
+      currentShop = Array.isArray(student.shop) ? student.shop : null;
+      currentCoins = student.coins || 0;
       document.getElementById('stCoin').innerText = student.coins || 0;
       updateExpUI(student.exp || 0);
       renderStudentPetSanctuary(student);
@@ -2527,6 +2612,96 @@
       if (on) document.getElementById('redoPeekBar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
+    // 📊 本週週報（老師同步時一起算好放在 student.week）
+    let currentWeek = null;
+    window.closeMiniModal = id => document.getElementById(id).classList.remove('show');
+    window.openWeeklyModal = function() {
+      const body = document.getElementById('weeklyBody');
+      const w = currentWeek;
+      const shown = currentStudent ? (currentStudent.debts || []) : [];
+      const owe = shown.length;
+      if (!w) {
+        body.innerHTML = '<p class="wk-mood">老師下次同步之後，這裡就會出現本週週報喔！</p>';
+      } else {
+        const fmt = d => { const p = String(d).split('-').map(Number); return `${p[1]}/${p[2]}`; };
+        const pct = w.total ? Math.round(w.onTime / w.total * 100) : 0;
+        const mood = w.total === 0 ? '這週沒有派發作業 😊' : (owe === 0 ? '🌟 全部完成，太棒了！' : (pct >= 80 ? '👍 大部分都準時交，繼續加油！' : '💪 下週一起把作業準時交出來！'));
+        body.innerHTML = `<div class="wk-range">${fmt(w.from)}（一）～ ${fmt(w.to)}（五）</div>
+          <div class="wk-stats">
+            <div><b>${w.total}</b><span>本週作業</span></div>
+            <div><b>${w.onTime}</b><span>當天就交</span></div>
+            <div><b>${w.done}</b><span>已完成</span></div>
+            <div><b>${w.exp >= 0 ? '+' : ''}${w.exp}</b><span>EXP</span></div>
+            <div><b>+${w.coins}</b><span>金幣</span></div>
+            <div><b>${owe}</b><span>還要處理</span></div>
+          </div>
+          <div class="wk-bar"><i style="width:${pct}%"></i><span>當天交出 ${pct}%${w.fast ? `・隔天內完成 ${w.fast} 件` : ''}</span></div>
+          <div class="wk-mood">${mood}</div>`;
+      }
+      document.getElementById('weeklyModal').classList.add('show');
+    };
+
+    // 🛒 金幣商店：只看價目表，要兌換請找老師
+    let currentShop = null, currentCoins = 0;
+    window.openShopModal = function() {
+      const body = document.getElementById('shopBody');
+      const items = currentShop || [];
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      body.innerHTML = `<div class="shop-coins">我的金幣：<b>💰 ${currentCoins}</b></div>` + (items.length
+        ? items.map(it => { const ok = currentCoins >= it.price; return `<div class="shop-item ${ok ? 'ok' : ''}"><span class="si-emoji">${esc(it.emoji || '🎁')}</span><span class="si-name">${esc(it.name)}</span><span class="si-price">💰 ${it.price}</span><span class="si-tag">${ok ? '可以換！' : `還差 ${it.price - currentCoins}`}</span></div>`; }).join('')
+        : '<p class="wk-mood">老師還沒有擺上商品喔！</p>') + '<p class="ah-note">想兌換的話，請找老師幫你換 🙋</p>';
+      document.getElementById('shopModal').classList.add('show');
+    };
+
+    // 📲 加到主畫面：Android／電腦 Chrome 可以直接安裝；iPad／iPhone 要從 Safari 的分享選單加入
+    let installPrompt = null;
+    const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (isStandalone()) document.body.classList.add('standalone');
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+    window.addEventListener('appinstalled', () => { document.body.classList.add('standalone'); window.closeMiniModal('addHomeModal'); showToastMsg('🎉 已經放到主畫面了！'); });
+    (function setupHomeIcon() {
+      try {
+        const make = size => {
+          const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+          g.fillStyle = '#78350f'; g.fillRect(0, 0, size, size);
+          g.fillStyle = '#fef3c7'; const r = size * 0.16, p = size * 0.1, w = size - p * 2;
+          g.beginPath(); g.moveTo(p + r, p); g.arcTo(p + w, p, p + w, p + w, r); g.arcTo(p + w, p + w, p, p + w, r); g.arcTo(p, p + w, p, p, r); g.arcTo(p, p, p + w, p, r); g.fill();
+          g.font = `${Math.round(size * 0.52)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+          g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🏰', size / 2, size * 0.54);
+          return c.toDataURL('image/png');
+        };
+        const i180 = make(180), i192 = make(192), i512 = make(512);
+        const link = document.createElement('link'); link.rel = 'apple-touch-icon'; link.href = i180; document.head.appendChild(link);
+        const manifest = { name: '冒險者小屋', short_name: '冒險者小屋', start_url: location.href, scope: location.href.split('?')[0].replace(/[^/]*$/, ''), display: 'standalone', background_color: '#f5efe4', theme_color: '#78350f',
+          icons: [{ src: i192, sizes: '192x192', type: 'image/png' }, { src: i512, sizes: '512x512', type: 'image/png' }] };
+        const ml = document.createElement('link'); ml.rel = 'manifest';
+        ml.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+        document.head.appendChild(ml);
+      } catch (e) {}
+    })();
+    window.openAddHome = function() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const body = document.getElementById('addHomeBody');
+      if (installPrompt) {
+        body.innerHTML = `<p class="ah-note" style="font-size:15px; opacity:1;">按下面的按鈕，小屋就會變成主畫面上的一個圖示，下次點圖示就直接打開自己的小屋 🏰</p>
+          <button class="ah-go" id="ahGo">📲 放到主畫面</button>`;
+        document.getElementById('ahGo').onclick = async () => { try { installPrompt.prompt(); const r = await installPrompt.userChoice; if (r && r.outcome === 'accepted') window.closeMiniModal('addHomeModal'); } catch (e) {} installPrompt = null; };
+      } else if (isIOS) {
+        body.innerHTML = `<div class="ah-step"><b>1</b><div>用 <u>Safari</u> 打開這一頁（現在就是的話直接下一步）</div></div>
+          <div class="ah-step"><b>2</b><div>點畫面上方或下方的「分享」按鈕 <span style="font-size:20px;">⬆️</span>（方框加一個向上箭頭）</div></div>
+          <div class="ah-step"><b>3</b><div>往下滑，點「<b style="all:unset; font-weight:900;">加入主畫面</b>」➕</div></div>
+          <div class="ah-step"><b>4</b><div>右上角按「新增」，主畫面就會出現 🏰 冒險者小屋</div></div>
+          <p class="ah-note">放到主畫面後，第一次打開要重新選一次首頁萌寵；友好度和餅乾會從雲端帶過來。</p>`;
+      } else {
+        body.innerHTML = `<div class="ah-step"><b>1</b><div>點瀏覽器右上角的「⋮」選單</div></div>
+          <div class="ah-step"><b>2</b><div>點「加到主畫面」或「安裝應用程式」</div></div>
+          <div class="ah-step"><b>3</b><div>按「新增／安裝」，主畫面就會出現 🏰 冒險者小屋</div></div>
+          <p class="ah-note">如果選單裡沒有這個選項，請改用 Chrome 打開這一頁再試一次。</p>`;
+      }
+      document.getElementById('addHomeModal').classList.add('show');
+    };
+
     let lastLoadedAt = 0;
     async function loadData() {
       if (legacyLink) { showLinkProblem('🔐 公會的連結已經升級囉！<br>舊的 QR Code 不能用了，<br>請跟老師拿你的「新 QR Code」。'); return; }
@@ -2544,6 +2719,7 @@
         document.getElementById('fabTools').classList.remove('hidden');
         setUpdateTimeText(rec);
         await palCloudPull();          // 💗 先把雲端的友好度合併進來
+        palApplyDupBonus(rec.student); // 🎁 重複的夥伴補友好度
         renderFullStudentCard(rec.student);
       } catch (error) {
         console.error(error);
@@ -2564,7 +2740,10 @@
         if (!rec.student) return;
         const latest = rec.student;
         setUpdateTimeText(rec);
-        if (await palCloudPull()) palApplyStage(currentPartnerPet);   // 在家裡照顧過，回學校自動更新
+        const pulled = await palCloudPull();
+        const fpBefore = JSON.stringify(palLoad().pets);
+        palApplyDupBonus(latest);
+        if (pulled || fpBefore !== JSON.stringify(palLoad().pets)) palApplyStage(currentPartnerPet);   // 在家裡照顧過、或抽到重複的，自動更新
         const hiddenNow = latest ? (latest.debts || []).filter(isRedoHidden).length : 0;
         if (latest && (JSON.stringify(latest) !== JSON.stringify(currentRawStudent) || prevHour !== redoRevealHour || hiddenNow !== shownHiddenCount)) renderFullStudentCard(latest);
       } catch (e) { /* 沒網路就維持畫面，下次再試 */ }
