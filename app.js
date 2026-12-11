@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.20.0';
+const APP_VERSION = '7.21.1';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -8075,7 +8075,8 @@ window.toggleHideUnrevealed = function() {
 window.syncHideUnrevealedUI = function() {
     const b = document.getElementById('btnToggleTodayRedo');
     if (b) {
-        b.innerHTML = window.__hideUnrevealed ? '<i class="bi bi-moon-stars-fill"></i> 未公布訂正：隱藏' : '<i class="bi bi-eye"></i> 未公布訂正：顯示';
+        b.innerHTML = window.__hideUnrevealed ? '<i class="bi bi-moon-stars-fill"></i>' : '<i class="bi bi-eye"></i>';
+        b.title = window.__hideUnrevealed ? '🌙 目前隱藏「今天剛改完、學生晚上才看得到」的訂正（點一下改成顯示）' : '👀 目前顯示全部訂正（點一下隱藏還沒公布的）';
         b.style.color = window.__hideUnrevealed ? '#7c3aed' : 'var(--muted)';
     }
 };

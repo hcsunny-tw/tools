@@ -1093,7 +1093,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.20.0</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.21.1</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1179,9 +1179,7 @@
     <a href="https://padlet.com/hc1998_1/115-s0251p2xpanvln5dj073" target="_blank" class="fab-btn btn-recommend btn-locked" title="作業繳齊後解鎖" id="btnRecommend">
       <i class="bi bi-bookmarks"></i>
     </a>
-    <button id="btnStopwatch" class="fab-btn btn-stopwatch" title="碼表"><i class="bi bi-stopwatch"></i></button>
-    <button id="btnTimer" class="fab-btn btn-timer" title="計時器"><i class="bi bi-hourglass-split"></i></button>
-    <button id="btnPomodoro" class="fab-btn btn-pomodoro" title="番茄鐘"><i class="bi bi-alarm"></i></button>
+    <!-- ⏱️ 碼表、計時器、番茄鐘已移除（v7.21.0，學生容易分心） -->
   </div>
 
   <!-- 可拖曳懸浮面板 -->
@@ -1457,7 +1455,7 @@
     // 🍪 餅乾：每天免費 3 塊＋專注計時最多再賺 3 塊（以「人」計算，不管開幾台裝置）
     //   每台裝置各記「賺了幾塊、吃了幾塊」，雲端把各台加起來，所以兩台同時用也不會算錯
     const SNACK_FREE_PER_DAY = 3;
-    const SNACK_EARN_CAP = 3;
+    const SNACK_EARN_CAP = 0;   // v7.21.0：專注計時移除，不再另外賺餅乾
     function getDeviceId() {
       try {
         let id = localStorage.getItem('hw_device_id');
@@ -1500,7 +1498,7 @@
       if (btnEl) {
         if (cnt <= 0) {
           btnEl.classList.add('empty');
-          btnEl.innerHTML = `🍪 賺餅乾 (0)`;
+          btnEl.innerHTML = `🍪 明天再來 (0)`;
         } else {
           btnEl.classList.remove('empty');
           btnEl.innerHTML = `🍪 餵食 (<span id="cookieCountTxt">${cnt}</span>)`;
@@ -1514,12 +1512,11 @@
         window.playNativeSound('error');
         if (snackEarnedToday() >= SNACK_EARN_CAP) {
           showPetBubble("今天的餅乾都吃完囉～明天再請我吃吧！😋");
-          showToastMsg("🍪 今天的餅乾都用完了（免費 3 塊＋專注 3 塊），明天再來喔！");
+          showToastMsg("🍪 今天的餅乾都用完了，明天再來喔！");
           return;
         }
-        showPetBubble("餅乾吃光囉！去專注計時滿 5 分鐘賺餅乾吧 ⏱️");
-        showToastMsg(`🍪 今日免費餅乾已用完！完成 5 分鐘專注計時即可獲得 +1 塊餅乾（今天還能拿 ${SNACK_EARN_CAP - snackEarnedToday()} 塊）！`);
-        window.openTool('timer');
+        showPetBubble("今天的餅乾都吃完囉～明天再請我吃吧！😋");
+        showToastMsg("🍪 今天的 3 塊餅乾都用完了，明天再來喔！");
         return;
       }
       eatCookie();
@@ -2027,7 +2024,7 @@
         `主人太棒了！所有任務都討伐完畢！👑`,
         `再存 ${needCoins} 枚金幣，就能請老師抽新夥伴囉！🎰`,
         `點右邊「百獸圖鑑」看看還有哪些夥伴！📖`,
-        `專注計時滿 5 分鐘會掉好吃的能量餅乾喔！🍪`,
+        `每天有 3 塊餅乾可以餵我喔！🍪`,
         `${currentPartnerPet.name} 陪你一起成為超級英雄！✨`,
         `呼嚕呼嚕～最喜歡主人了！💖`
       ];
@@ -2464,9 +2461,8 @@
       if (!targets.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
       bar.classList.remove('hidden');
       bar.innerHTML = `
-        <span class="priority-label">🎯 這 5 分鐘的優先目標</span>
-        <div class="priority-items">${targets.map((d, i) => `<span class="priority-chip ${d.st === 2 ? 'redo' : ''}"><span class="pc-num">${i + 1}</span><span class="pc-title">${escapeHtml(d.title || '')}${d.st === 2 ? '（訂正）' : ''}</span></span>`).join('')}</div>
-        <button class="priority-start" onclick="window.startFocusMode()">⏱️ 開始專注 5 分鐘</button>`;
+        <span class="priority-label">🎯 先完成這兩件</span>
+        <div class="priority-items">${targets.map((d, i) => `<span class="priority-chip ${d.st === 2 ? 'redo' : ''}"><span class="pc-num">${i + 1}</span><span class="pc-title">${escapeHtml(d.title || '')}${d.st === 2 ? '（訂正）' : ''}</span></span>`).join('')}</div>`;
     }
 
     function renderTaskListArea(student) {
@@ -2538,9 +2534,6 @@
                   <i class="bi bi-calendar3"></i> ${escapeHtml(d.date || '無日期')}${urgentHtml}
                 </div>
                 <div class="task-btn-group">
-                  <button class="quick-timer-btn" data-title="${escapeHtml(d.title || '')}" data-key="${escapeHtml(taskKey)}" onclick="window.openFocusTimer(this.dataset.title, this.dataset.key)">
-                    <i class="bi bi-stopwatch"></i> 專注
-                  </button>
                   <button class="self-check-btn" data-key="${escapeHtml(taskKey)}" onclick="window.toggleSelfDoneTask(this.dataset.key)">
                     <i class="bi bi-check2-circle"></i> ${isSelfDone ? '已寫完' : '寫完了'}
                   </button>
@@ -2969,9 +2962,10 @@
       updateDisplay();
     };
 
-    document.getElementById('btnStopwatch').addEventListener('click', () => window.openTool('stopwatch'));
-    document.getElementById('btnTimer').addEventListener('click', () => window.openTool('timer'));
-    document.getElementById('btnPomodoro').addEventListener('click', () => window.openTool('pomodoro'));
+    // ⏱️ 計時工具已移除（v7.21.0）：所有入口改成不動作；餅乾只剩每天免費 3 塊
+    window.openTool = function() {};
+    window.openFocusTimer = function() {};
+    window.startFocusMode = function() {};
     document.getElementById('closePanel').addEventListener('click', () => panel.classList.add('hidden'));
 
     minInput.addEventListener('change', (e) => {
