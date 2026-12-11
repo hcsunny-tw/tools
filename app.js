@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.17.2';
+const APP_VERSION = '7.20.0';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -20,6 +20,15 @@ window.__blockSaves = function(reason, detail) {
     const htmlVer = meta ? meta.content : '(舊版)';
     if (htmlVer !== APP_VERSION) window.__blockSaves(`網頁檔和程式檔版本不一致（網頁 ${htmlVer}／程式 ${APP_VERSION}），瀏覽器可能還留著舊檔案`);
 })();
+
+// ⌨️ 危險動作要打字確認（避免誤按）
+function typedConfirm(msg, word) {
+    const v = prompt(`${msg}\n\n⚠️ 這個動作很難復原。請輸入「${word}」兩個字確認：`);
+    if (v === null) return false;
+    if (v.trim() !== word) { alert(`輸入的不是「${word}」，已取消。`); return false; }
+    return true;
+}
+window.typedConfirm = typedConfirm;
 
 // 🛡️ 防 XSS：所有要塞進 innerHTML 的使用者文字（姓名、委託標題、原因…）都先經過這裡
 function escapeHtml(v) {
@@ -1990,7 +1999,7 @@ function getRankHtml(exp) {
         document.getElementById('backupReminder')?.remove();
         const box = document.createElement('div');
         box.id = 'backupReminder'; box.className = 'backup-reminder no-print';
-        box.innerHTML = `<div class="br-text">💾 ${days === null ? '還沒有下載過公會備份' : `已經 ${days} 天沒有下載備份了`}<small>雲端也會每週自動留一份，誤刪時可以到執務室還原</small></div>
+        box.innerHTML = `<div class="br-text">💾 ${days === null ? '還沒有下載過公會備份' : `已經 ${days} 天沒有下載備份了`}<small>雲端也會每天自動留一份（最近 7 天），誤刪時可以到執務室還原</small></div>
             <div class="br-btns"><button class="btn sm" id="brDownload"><i class="bi bi-cloud-arrow-down-fill"></i> 現在下載</button><button class="btn sm ghost" id="brLater">今天先不要</button></div>`;
         document.body.appendChild(box);
         box.querySelector('#brDownload').onclick = () => document.getElementById('btnExportJSON').click();
@@ -1998,57 +2007,316 @@ function getRankHtml(exp) {
     }
     window.markBackupDownloaded = function() {
         if (!data.settings) data.settings = {};
+        if (data.settings.rescueTodo) { data.settings.rescueTodo.done.backup = true; setTimeout(() => window.renderRescueTodo(), 50); }
         data.settings.lastBackupDownload = getTaipeiDateString();
         triggerAutoSave();
         document.getElementById('backupReminder')?.remove();
     };
-    const weeklyBackupRef = () => doc(db, "users", currentUser.uid, "data", "weeklyBackup");
-    let weeklyBackupChecked = false;
-    async function maybeWeeklyCloudBackup() {
-        if (weeklyBackupChecked || window.__saveBlocked || !currentUser || !data || !Array.isArray(data.roster) || data.roster.length === 0) return;
-        weeklyBackupChecked = true;
+    // ☁️ 雲端每日備份：每天第一次打開老師端時，把「打開當下」的資料存一份，輪流放 7 格（最近 7 天），可以選日期還原
+    const backupSlotRef = k => doc(db, "users", currentUser.uid, "data", `backup_${k}`);
+    const backupIndexRef = () => doc(db, "users", currentUser.uid, "data", "backupIndex");
+    const legacyWeeklyRef = () => doc(db, "users", currentUser.uid, "data", "weeklyBackup");
+    let dailyBackupChecked = false;
+    async function maybeWeeklyCloudBackup() {   // （保留舊名稱）現在是每日備份
+        if (dailyBackupChecked || window.__saveBlocked || !currentUser || !data || !Array.isArray(data.roster) || data.roster.length === 0) return;
+        dailyBackupChecked = true;
         try {
-            const snap = await getDoc(weeklyBackupRef());
-            const old = snap.exists() ? snap.data() : null;
             const today = getTaipeiDateString();
-            if (old && old.savedDate && ymdDiffDays(old.savedDate, today) < BACKUP_EVERY_DAYS) { updateCloudBackupLabel(old.savedDate); return; }
-            // 🛡️ 保護：資料突然少很多（例如剛按了全部重置）就不覆蓋舊備份
+            const idxSnap = await getDoc(backupIndexRef());
+            const index = idxSnap.exists() ? (idxSnap.data().slots || {}) : {};
+            const list = Object.entries(index).map(([k, v]) => ({ k, ...v })).sort((x, y) => (y.savedDate || '').localeCompare(x.savedDate || ''));
+            if (list.some(x => x.savedDate === today)) return;                 // 今天已經備份過
+            const last = list[0];
             const nowAssign = (data.assignments || []).length;
-            const intentional = data.settings && data.settings.dataResetAt && old && data.settings.dataResetAt >= old.savedDate;   // 學期整理、清空委託是老師自己按的，照常備份
-            if (!intentional && old && (old.rosterCount > 0 && data.roster.length < old.rosterCount * 0.5 || old.assignCount > 4 && nowAssign < old.assignCount * 0.5)) { updateCloudBackupLabel(old.savedDate); return; }
+            // 🛡️ 資料突然少很多又不是老師自己清的 → 不備份（免得把好的備份擠掉）
+            const intentional = data.settings && data.settings.dataResetAt && last && data.settings.dataResetAt >= last.savedDate;
+            if (!intentional && last && ((last.rosterCount >= 4 && data.roster.length < last.rosterCount * 0.5) || (last.assignCount >= 5 && nowAssign === 0))) return;
             let copy = JSON.parse(JSON.stringify(data));
             let json = JSON.stringify(copy);
             const bytes = t => new Blob([t]).size;
             if (bytes(json) > 1000000) { copy.expLogs = (copy.expLogs || []).slice(-200); json = JSON.stringify(copy); }
-            if (bytes(json) > 1000000) { console.warn('週備份太大，略過'); return; }
-            await setDoc(weeklyBackupRef(), { savedDate: today, savedAt: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), rosterCount: data.roster.length, assignCount: nowAssign, json });
-            updateCloudBackupLabel(today);
-        } catch (e) { console.warn('週備份失敗', e); weeklyBackupChecked = false; }
+            if (bytes(json) > 1000000) { console.warn('備份太大，略過'); return; }
+            const [yy, mm, dd] = today.split('-').map(Number);
+            const k = String(Math.floor(Date.UTC(yy, mm - 1, dd) / 86400000) % 7);
+            const meta = { savedDate: today, savedAt: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), rosterCount: data.roster.length, assignCount: nowAssign };
+            await setDoc(backupSlotRef(k), { ...meta, json });
+            index[k] = meta;
+            await setDoc(backupIndexRef(), { slots: index });
+        } catch (e) { console.warn('每日備份失敗', e); dailyBackupChecked = false; }
     }
-    function updateCloudBackupLabel(dateStr) {
-        const b = document.getElementById('btnRestoreCloudBackup');
-        if (b) b.title = dateStr ? `還原雲端自動週備份（${dateStr}）` : '還原雲端自動週備份';
-    }
-    window.restoreCloudBackup = async function() {
+    window.openCloudBackups = async function() {
+        const modal = document.getElementById('cloudBackupModal'), body = document.getElementById('cloudBackupBody');
+        modal.classList.add('show');
+        body.innerHTML = '<p style="font-weight:900;">☁️ 讀取雲端備份清單…</p>';
         try {
-            const snap = await getDoc(weeklyBackupRef());
-            if (!snap.exists() || !snap.data().json) { showToast('☁️ 雲端還沒有週備份（第一次使用後隔天就會有）'); return; }
+            const idxSnap = await getDoc(backupIndexRef());
+            const list = Object.entries(idxSnap.exists() ? (idxSnap.data().slots || {}) : {}).map(([k, v]) => ({ ref: `backup_${k}`, ...v }));
+            const legacy = await getDoc(legacyWeeklyRef());
+            if (legacy.exists() && legacy.data().json) { const v = legacy.data(); list.push({ ref: 'weeklyBackup', savedDate: v.savedDate, savedAt: v.savedAt, rosterCount: v.rosterCount, assignCount: v.assignCount, legacy: true }); }
+            list.sort((x, y) => (y.savedDate || '').localeCompare(x.savedDate || ''));
+            body.innerHTML = list.length ? `<p style="margin:0 0 8px; font-size:13px; font-weight:bold; color:var(--muted);">每天第一次打開老師端時，會自動存一份「打開當下」的資料，保留最近 7 天。</p>` +
+                list.map(x => `<div class="cb-row"><div><b>${escapeHtml(x.savedDate || '')}</b>${x.legacy ? ' <small>(舊版週備份)</small>' : ''}<small>${escapeHtml(x.savedAt || '')}・${x.rosterCount || 0} 位學生・${x.assignCount || 0} 件委託</small></div>
+                    <button class="btn sm" onclick="window.restoreCloudBackup('${x.ref}')"><i class="bi bi-arrow-counterclockwise"></i> 還原這天</button></div>`).join('')
+                : '<p style="font-weight:900;">☁️ 雲端還沒有備份。今天第一次打開後（約 3 秒）就會自動存第一份。</p>';
+        } catch (e) { body.innerHTML = `<p style="color:var(--danger); font-weight:900;">讀取失敗：${escapeHtml(e.message || String(e))}</p>`; }
+    };
+    window.restoreCloudBackup = async function(ref = 'weeklyBackup') {
+        try {
+            const snap = await getDoc(doc(db, "users", currentUser.uid, "data", ref));
+            if (!snap.exists() || !snap.data().json) { showToast('☁️ 找不到這份備份'); return; }
             const b = snap.data();
             const imported = JSON.parse(b.json);
             if (!imported.roster || !Array.isArray(imported.roster)) throw new Error('備份內容格式不正確');
-            const msg = `☁️ 雲端週備份：${b.savedAt || b.savedDate}\n（${imported.roster.length} 位學生、${(imported.assignments || []).length} 件委託）\n\n⚠️ 還原會用這份覆蓋目前公會的所有資料，這段時間之後的登記都會不見。\n建議先按「備份下載」存一份目前的資料。\n\n確定要還原嗎？`;
-            if (!confirm(msg)) return;
+            if (!typedConfirm(`☁️ 還原 ${b.savedAt || b.savedDate} 的雲端備份（${imported.roster.length} 位學生、${(imported.assignments || []).length} 件委託）\n會用這份覆蓋目前公會的所有資料，這之後的登記都會不見。建議先按「備份下載」存一份目前的資料。`, '還原')) return;
+            const keepVault = data.settings && data.settings.vault;
             data = imported;
             if (!data.settings) data.settings = {};
+            if (keepVault) {   // 封存庫在備份之後可能又多了，索引取聯集，不會弄丟
+                const v = data.settings.vault || { logs: [], arch: [] };
+                data.settings.vault = { logs: [...new Set([...(v.logs || []), ...(keepVault.logs || [])])], arch: [...new Set([...(v.arch || []), ...(keepVault.arch || [])])] };
+            }
             data.settings.dataResetAt = getTaipeiDateString();
             triggerAutoSave();
             onDataLoaded();
-            showToast('✅ 已還原雲端週備份，並同步到雲端');
+            showToast('✅ 已還原雲端備份，並同步到雲端');
+            document.getElementById('cloudBackupModal')?.classList.remove('show');
             document.getElementById('adminProfileModal').classList.remove('show');
         } catch (e) {
             console.error(e);
-            alert('❌ 讀取雲端週備份失敗：' + (e.message || e));
+            alert('❌ 讀取雲端備份失敗：' + (e.message || e));
         }
+    };
+
+    // 🔒 螢幕鎖：閒置 10 分鐘（或按🔒）就鎖住，畫面看得到但不能點；輸入老師的 4 位數密碼才能操作。手機快速模式不自動鎖。
+    //    密碼存在雲端（雜湊過，不是明碼），每台裝置通用；忘記密碼 → 重新登入 Google 老師帳號就能解鎖
+    const LOCK_IDLE_MS = 10 * 60 * 1000;
+    let lockIdleTimer = null, pinBuffer = '', pinMode = 'unlock', pinFirst = '';
+    const lockKey = () => `guild_locked_${currentUser ? currentUser.uid : ''}`;
+    async function pinHash(pin) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`guild-lock:${currentUser.uid}:${pin}`));
+        return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
+    }
+    const hasPin = () => !!(data.settings && data.settings.lockPin);
+    window.isScreenLocked = () => document.body.classList.contains('screen-locked');
+    window.lockScreen = function() {
+        if (!hasPin()) { openPinPad('set1'); return; }
+        document.body.classList.add('screen-locked');
+        try { localStorage.setItem(lockKey(), '1'); } catch (e) {}
+        document.querySelectorAll('.modal-overlay.show').forEach(m => { if (m.id !== 'pinPadModal') m.classList.remove('show'); });
+        closePinPad();
+    };
+    function unlockScreen() {
+        document.body.classList.remove('screen-locked');
+        try { localStorage.removeItem(lockKey()); } catch (e) {}
+        closePinPad();
+        resetIdleLock();
+    }
+    function resetIdleLock() {
+        clearTimeout(lockIdleTimer);
+        if (!hasPin() || window.innerWidth <= 600 || window.isScreenLocked()) return;   // 手機不自動鎖
+        lockIdleTimer = setTimeout(() => window.lockScreen(), LOCK_IDLE_MS);
+    }
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (!window.isScreenLocked()) resetIdleLock(); }, { passive: true, capture: true }));
+    // 鎖住時，鍵盤不能操作頁面（只有密碼鍵盤有作用）
+    document.addEventListener('keydown', e => {
+        if (!window.isScreenLocked()) return;
+        const pad = document.getElementById('pinPadModal');
+        if (pad && pad.classList.contains('show')) {
+            if (/^[0-9]$/.test(e.key)) window.pinPress(e.key);
+            else if (e.key === 'Backspace') window.pinPress('del');
+            else if (e.key === 'Escape') closePinPad();
+        }
+        e.preventDefault(); e.stopPropagation();
+    }, true);
+    function openPinPad(mode) {
+        pinMode = mode; pinBuffer = '';
+        const t = { unlock: '🔒 輸入密碼解鎖', set1: '🔒 設定 4 位數解鎖密碼', set2: '🔒 再輸入一次確認', change: '🔒 先輸入目前的密碼' }[mode];
+        document.getElementById('pinTitle').innerText = t;
+        document.getElementById('pinMsg').innerText = mode === 'set1' ? '之後閒置 10 分鐘會自動鎖住（手機不會），每台裝置用同一組密碼' : '';
+        document.getElementById('pinForgot').style.display = (mode === 'unlock' || mode === 'change') ? '' : 'none';
+        renderPinDots();
+        document.getElementById('pinPadModal').classList.add('show');
+    }
+    function closePinPad() { document.getElementById('pinPadModal')?.classList.remove('show'); pinBuffer = ''; }
+    window.closePinPad = closePinPad;
+    window.openLockFromShield = () => openPinPad('unlock');
+    function renderPinDots() { document.getElementById('pinDots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < pinBuffer.length ? 'on' : ''}"></i>`).join(''); }
+    window.pinPress = async function(k) {
+        if (k === 'del') { pinBuffer = pinBuffer.slice(0, -1); renderPinDots(); return; }
+        if (pinBuffer.length >= 4) return;
+        pinBuffer += k; renderPinDots();
+        if (pinBuffer.length < 4) return;
+        const pin = pinBuffer;
+        await new Promise(r => setTimeout(r, 120));
+        if (pinMode === 'unlock' || pinMode === 'change') {
+            if (await pinHash(pin) === data.settings.lockPin) {
+                if (pinMode === 'unlock') { unlockScreen(); showToast('🔓 已解鎖'); }
+                else openPinPad('set1');
+            } else {
+                document.getElementById('pinMsg').innerText = '❌ 密碼不對，再試一次'; pinBuffer = ''; renderPinDots();
+                document.getElementById('pinBox').animate?.([{ transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 250 });
+            }
+        } else if (pinMode === 'set1') { pinFirst = pin; openPinPad('set2'); }
+        else if (pinMode === 'set2') {
+            if (pin !== pinFirst) { openPinPad('set1'); document.getElementById('pinMsg').innerText = '❌ 兩次不一樣，請重新設定'; return; }
+            if (!data.settings) data.settings = {};
+            data.settings.lockPin = await pinHash(pin);
+            triggerAutoSave(); closePinPad(); resetIdleLock(); updateLockSettingUI();
+            showToast('🔒 已設定解鎖密碼！閒置 10 分鐘會自動鎖住，也可以按上方的 🔒 馬上鎖');
+        }
+    };
+    window.forgotPin = async function() {
+        try {
+            const res = await signInWithPopup(auth, new GoogleAuthProvider());
+            if (!res || !res.user || res.user.uid !== currentUser.uid) { alert('❌ 要用這個公會的老師帳號登入才能解鎖'); return; }
+            unlockScreen();
+            showToast('🔓 已用老師帳號解鎖，請重新設定密碼');
+            setTimeout(() => openPinPad('set1'), 400);
+        } catch (e) { if (e.code !== 'auth/popup-closed-by-user') alert('登入失敗：' + (e.message || e)); }
+    };
+    window.lockSettings = function() {
+        if (!hasPin()) { openPinPad('set1'); return; }
+        const c = prompt('🔒 螢幕鎖已開啟\n\n輸入 1 ＝ 變更密碼\n輸入 2 ＝ 關閉螢幕鎖（不會自動鎖）', '1');
+        if (c === '1') openPinPad('change');
+        else if (c === '2') {
+            if (!typedConfirm('關閉螢幕鎖後，閒置不會自動上鎖，學生可能誤觸。', '關閉')) return;
+            delete data.settings.lockPin; triggerAutoSave(); clearTimeout(lockIdleTimer); updateLockSettingUI(); showToast('螢幕鎖已關閉');
+        }
+    };
+    function updateLockSettingUI() {
+        const b = document.getElementById('btnLockSettings');
+        if (b) b.innerHTML = hasPin() ? '<i class="bi bi-shield-lock-fill"></i> 螢幕鎖：已開啟（變更／關閉）' : '<i class="bi bi-shield-lock"></i> 設定螢幕鎖密碼';
+    }
+    window.__afterLoadLock = function() {
+        updateLockSettingUI();
+        let wasLocked = false; try { wasLocked = localStorage.getItem(lockKey()) === '1'; } catch (e) {}
+        if (wasLocked && hasPin()) window.lockScreen();   // 鎖住時重新整理也還是鎖著
+        resetIdleLock();
+    };
+
+    // 🗄️ 封存庫：雲端每一份資料最多約 1MB。舊的加扣分日誌（14 天前）按月份、封存超過 30 天的委託，搬到另外的「封存庫」文件存放。
+    //    封存庫只會「加進去」不會改舊的；學期整理、下載日誌／封存 CSV、備份下載時都會一起拿出來。
+    const VAULT_LIMIT = 900000;
+    const vaultRef = name => doc(db, "users", currentUser.uid, "data", name);
+    const bytesOf = v => new Blob([typeof v === 'string' ? v : JSON.stringify(v)]).size;
+    const logKey = l => `${l.time}|${l.name}|${l.delta}|${l.reason}`;
+    function vaultIndex() {
+        if (!data.settings) data.settings = {};
+        if (!data.settings.vault || typeof data.settings.vault !== 'object') data.settings.vault = { logs: [], arch: [] };
+        data.settings.vault.logs = data.settings.vault.logs || []; data.settings.vault.arch = data.settings.vault.arch || [];
+        return data.settings.vault;
+    }
+    async function vaultRead(name) {
+        const snap = await getDoc(vaultRef(name));
+        return snap.exists() && Array.isArray(snap.data().items) ? snap.data().items : [];
+    }
+    // 加進封存庫（同一筆不會重複），一份滿了就開下一份（_2、_3…）
+    async function vaultAppend(kind, base, items) {
+        const idx = vaultIndex()[kind];
+        const keyOf = kind === 'logs' ? logKey : (a => String(a.id));
+        let left = items.slice();
+        for (let n = 1; left.length && n < 30; n++) {
+            const name = n === 1 ? base : `${base}_${n}`;
+            const cur = await vaultRead(name);
+            const have = new Set(cur.map(keyOf));
+            left = left.filter(x => !have.has(keyOf(x)));
+            const merged = cur.slice(); const rest = [];
+            left.forEach(x => { if (bytesOf(merged) + bytesOf(x) < VAULT_LIMIT) merged.push(x); else rest.push(x); });
+            if (merged.length !== cur.length) await setDoc(vaultRef(name), { kind, items: merged, updatedAt: new Date().toISOString() });
+            if (!idx.includes(name) && merged.length) idx.push(name);
+            left = rest;
+        }
+        return left.length === 0;
+    }
+    window.vaultAll = async function(kind) {
+        const out = [];
+        for (const name of vaultIndex()[kind]) out.push(...await vaultRead(name));
+        return out;
+    };
+    function logDateYMD(l) {
+        const m = String(l.time || '').match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+        return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+    }
+    let vaultChecked = false;
+    async function maybeMoveToVault() {
+        if (vaultChecked || window.__saveBlocked || !currentUser || !data || !Array.isArray(data.roster) || !data.roster.length) return;
+        vaultChecked = true;
+        const today = getTaipeiDateString();
+        if (data.settings && data.settings.vaultLastRun === today) return;
+        try {
+            let moved = 0;
+            // ① 14 天前的加扣分日誌（日誌超過 600 筆才搬，免得一直搬來搬去）
+            const logCut = addDaysYMD(today, -14);
+            const oldLogs = (data.expLogs || []).filter(l => { const d = logDateYMD(l); return d && d < logCut; });
+            if ((data.expLogs || []).length > 600 && oldLogs.length) {
+                const byMonth = {};
+                oldLogs.forEach(l => { const m = logDateYMD(l).slice(0, 7); (byMonth[m] = byMonth[m] || []).push(l); });
+                let ok = true;
+                for (const m of Object.keys(byMonth).sort()) ok = (await vaultAppend('logs', `logs_${m}`, byMonth[m])) && ok;
+                if (ok) { const gone = new Set(oldLogs); data.expLogs = data.expLogs.filter(l => !gone.has(l)); moved += oldLogs.length; }
+            }
+            // ② 封存超過 30 天的委託
+            const archCut = addDaysYMD(today, -30);
+            const oldArch = (data.assignments || []).filter(a => a.archived && ((a.archivedAt || a.date || '') < archCut));
+            if (oldArch.length) {
+                const byMonth = {};
+                oldArch.forEach(a => { const m = String(a.date || today).slice(0, 7); (byMonth[m] = byMonth[m] || []).push(a); });
+                let ok = true;
+                for (const m of Object.keys(byMonth).sort()) ok = (await vaultAppend('arch', `arch_${m}`, byMonth[m])) && ok;
+                if (ok) { const gone = new Set(oldArch); data.assignments = data.assignments.filter(a => !gone.has(a)); moved += oldArch.length; }
+            }
+            vaultIndex(); data.settings.vaultLastRun = today;
+            triggerAutoSave();
+            if (moved) console.log(`🗄️ 已把 ${moved} 筆舊資料搬到封存庫`);
+            window.updateCapacityPanel && window.updateCapacityPanel();
+        } catch (e) { console.warn('搬到封存庫失敗', e); vaultChecked = false; }
+    }
+    // 📦 資料容量：主要的 4 份資料各用了上限的幾 %
+    function capacityParts() {
+        const core = { ...data }; delete core.assignments; delete core.attendance; delete core.expLogs;
+        return [
+            { key: '名冊與設定', size: bytesOf(core) },
+            { key: '委託', size: bytesOf(data.assignments || []) },
+            { key: '出缺席', size: bytesOf(data.attendance || {}) },
+            { key: '加扣分日誌', size: bytesOf(data.expLogs || []) },
+        ].map(p => ({ ...p, pct: Math.round(p.size / 1048576 * 100) }));
+    }
+    let capacityWarned = false;
+    window.updateCapacityPanel = function() {
+        const parts = capacityParts();
+        const box = document.getElementById('capacityPanel');
+        if (box) {
+            const v = vaultIndex();
+            box.innerHTML = parts.map(p => `<div class="cap-row"><span>${p.key}</span><div class="cap-bar"><i style="width:${Math.min(100, p.pct)}%; background:${p.pct >= 70 ? '#ef4444' : (p.pct >= 50 ? '#f59e0b' : '#22c55e')};"></i></div><b>${p.pct}%</b></div>`).join('') +
+                `<div class="cap-note">🗄️ 封存庫：日誌 ${v.logs.length} 份、舊委託 ${v.arch.length} 份（14 天前的日誌、封存超過 30 天的委託會自動搬過去，不佔上面的空間）</div>`;
+        }
+        const top = Math.max(...parts.map(p => p.pct));
+        if (top >= 70 && !capacityWarned) {
+            capacityWarned = true;
+            const p = parts.find(x => x.pct === top);
+            showToast(`📦 「${p.key}」已經用了 ${top}% 的容量，建議到委託看板封存完成的委託，或在學期結束時做「一鍵整理」`);
+        }
+    };
+
+    // 備份檔要帶著封存庫；還原時把封存庫寫回去
+    window.vaultSnapshot = async function() {
+        try { return { vaultLogs: await window.vaultAll('logs'), vaultArch: await window.vaultAll('arch') }; }
+        catch (e) { console.warn('讀封存庫失敗', e); return {}; }
+    };
+    window.vaultClear = async function(kind) {
+        const idx = vaultIndex();
+        for (const name of idx[kind]) { try { await setDoc(vaultRef(name), { kind, items: [], updatedAt: new Date().toISOString() }); } catch (e) {} }
+        idx[kind] = [];
+    };
+    window.vaultRestoreFrom = async function(obj) {
+        const logs = Array.isArray(obj.vaultLogs) ? obj.vaultLogs : null, arch = Array.isArray(obj.vaultArch) ? obj.vaultArch : null;
+        delete data.vaultLogs; delete data.vaultArch;
+        if (!logs && !arch) return;
+        if (data.settings) data.settings.vault = { logs: [], arch: [] };
+        const group = (arr, f) => arr.reduce((m, x) => { const k = f(x); (m[k] = m[k] || []).push(x); return m; }, {});
+        if (logs) for (const [m, items] of Object.entries(group(logs, l => logDateYMD(l).slice(0, 7) || 'old'))) await vaultAppend('logs', `logs_${m}`, items);
+        if (arch) for (const [m, items] of Object.entries(group(arch, a => String(a.date || 'old').slice(0, 7)))) await vaultAppend('arch', `arch_${m}`, items);
+        triggerAutoSave();
     };
 
     // 🛟 從學生小屋救回名冊：老師端資料被蓋掉時，用每位學生小屋裡的資料（座號、姓名、等級、金幣、萌寵、還沒交的作業）重建
@@ -2139,7 +2407,7 @@ function getRankHtml(exp) {
     window.rescueApply = function() {
         const picked = rescueDocs.filter(r => r.pick).sort((a, b) => (parseInt(a.student.no, 10) || 0) - (parseInt(b.student.no, 10) || 0));
         if (!picked.length) return;
-        if (!confirm(`🛟 用 ${picked.length} 位學生的小屋資料重建名冊？\n\n目前老師端的名冊和委託（${data.roster.length} 位、${data.assignments.length} 件）會被取代。\n建議先按「備份下載」存一份目前的狀態。`)) return;
+        if (!typedConfirm(`🛟 用 ${picked.length} 位學生的小屋資料重建名冊？\n目前老師端的名冊和委託（${data.roster.length} 位、${data.assignments.length} 件）會被取代。建議先按「備份下載」存一份目前的狀態。`, '重建')) return;
         const oldTokens = Object.values(getStudentTokens());
         const roster = picked.map(r => {
             const st = r.student;
@@ -2164,10 +2432,34 @@ function getRankHtml(exp) {
         const keep = new Set(picked.map(r => r.token));
         data.settings.revokedTokens = (data.settings.revokedTokens || []).filter(t => !keep.has(t)).concat(oldTokens.filter(t => !keep.has(t)));
         data.settings.dataResetAt = getTaipeiDateString();
-        triggerAutoSave(); renderAll();
+        data.settings.rescueTodo = { at: getTaipeiDateString(), done: {}, open: true };
+        triggerAutoSave(); renderAll(); window.renderRescueTodo();
         document.getElementById('rescueModal').classList.remove('show');
         showToast(`🛟 已救回 ${roster.length} 位學生、${assignments.length} 件還沒完成的委託！15 秒後自動存到雲端`);
     };
+
+    // ✅ 救回後的待補清單（左下角，補一項勾一項，全部勾完自動消失）
+    const RESCUE_TODO = [
+        ['teachers', '科任老師名單', '執務室 → 系統設定 → 核心名冊與設定管理'],
+        ['coins', '加扣分項目', '執務室 → 系統設定 → 核心名冊與設定管理'],
+        ['menu', '各科常用任務選單', '發布新委託 → 編輯任務選單'],
+        ['seats', '座位圖與小組', '執務室 → 公會名冊 → 座位圖卡'],
+        ['settings', '需訂正公布時間、班級星星', '執務室 → 系統設定'],
+        ['yellow', '還在批改的作業改回黃燈', '救回時「已交待改」都先算綠燈'],
+        ['backup', '下載一份備份', '執務室 →「備份下載」（按了會自動打勾）'],
+    ];
+    window.renderRescueTodo = function() {
+        const t = data && data.settings && data.settings.rescueTodo;
+        let box = document.getElementById('rescueTodo');
+        const doneN = t ? RESCUE_TODO.filter(([k]) => t.done[k]).length : 0;
+        if (!t || doneN === RESCUE_TODO.length) { box?.remove(); document.body.classList.remove('has-rescue-todo'); if (t && doneN === RESCUE_TODO.length) { delete data.settings.rescueTodo; triggerAutoSave(); showToast('🎉 救回後的待補項目都完成了！'); } return; }
+        if (!box) { box = document.createElement('div'); box.id = 'rescueTodo'; box.className = 'rescue-todo no-print'; document.body.appendChild(box); }
+        document.body.classList.add('has-rescue-todo');
+        box.innerHTML = `<button class="rt-head" onclick="window.toggleRescueTodo()">🛟 救回後待補 <b>${doneN}/${RESCUE_TODO.length}</b> ${t.open ? '▾' : '▴'}</button>` + (t.open ? `<div class="rt-list">` +
+            RESCUE_TODO.map(([k, name, where]) => `<label class="${t.done[k] ? 'done' : ''}"><input type="checkbox" ${t.done[k] ? 'checked' : ''} onchange="window.tickRescueTodo('${k}', this.checked)"><span>${name}<small>${where}</small></span></label>`).join('') + `</div>` : '');
+    };
+    window.toggleRescueTodo = function() { const t = data.settings.rescueTodo; if (!t) return; t.open = !t.open; triggerAutoSave(); window.renderRescueTodo(); };
+    window.tickRescueTodo = function(k, on) { const t = data.settings && data.settings.rescueTodo; if (!t) return; t.done[k] = !!on; triggerAutoSave(); window.renderRescueTodo(); };
 
     // 🔐 發布學生資料：每位學生一份獨立文件（路徑含專屬代碼），只有自己的作業；
     //    舊的全班名單文件清空，不再公開任何姓名
@@ -2500,7 +2792,11 @@ function getRankHtml(exp) {
         renderClassStars(); 
         renderAll(); 
         renderChecklists(); 
-        setTimeout(() => { maybeBackupReminder(); maybeWeeklyCloudBackup(); }, 2500);   // 💾 備份提醒＋雲端週備份
+        setTimeout(() => { maybeBackupReminder(); maybeWeeklyCloudBackup(); }, 2500);   // 💾 備份提醒＋雲端每日備份
+        window.__afterLoadLock && window.__afterLoadLock();   // 🔒 螢幕鎖
+        window.syncHideUnrevealedUI && window.syncHideUnrevealedUI();
+        setTimeout(() => { maybeMoveToVault(); window.updateCapacityPanel(); }, 6000);   // 🗄️ 舊資料搬到封存庫＋容量檢查
+        window.renderRescueTodo && window.renderRescueTodo();
         if (!window.__dailyAutoDone) { window.__dailyAutoDone = true; setTimeout(() => window.runDailyAuto && window.runDailyAuto(), 1200); }   // 🔁 每天固定作業
     }
 
@@ -2566,7 +2862,7 @@ function getRankHtml(exp) {
             delta: delta > 0 ? '+' + delta + ' ' + type : delta + ' ' + type,
             reason: reason
         });
-        if(data.expLogs.length > 2000) data.expLogs.shift();
+        if(data.expLogs.length > 8000) data.expLogs.shift();   // 平常舊日誌會搬到封存庫，這只是最後的保險
     }
 
     function changeExp(sidx, delta, reason = '系統調整', silent = false) {
@@ -2919,12 +3215,25 @@ function getRankHtml(exp) {
             };
             groupActions.appendChild(btn);
         });
-        
+        // 🔄 反向清點（電腦版委託看板）
+        if (window.getReverseCount() && window.getReverseCount().aid != a.id) window.__clearReverseCount();   // 換了作業就取消反向清點
+        const rcNow = window.getReverseCount();
+        const rcOn = !!(rcNow && rcNow.aid == a.id);
+        const rcBtn = document.createElement('button');
+        rcBtn.className = 'btn sm ghost' + (rcOn ? ' rc-dash-on' : '');
+        rcBtn.style.marginLeft = 'auto';
+        rcBtn.title = '只點沒交的人，按完成後其他灰燈的人一起變黃燈';
+        rcBtn.innerHTML = rcOn ? '<i class="bi bi-arrow-left-right"></i> 反向清點中…' : '<i class="bi bi-arrow-left-right"></i> 反向清點';
+        rcBtn.onclick = () => rcOn ? window.cancelReverseCount() : window.startReverseCount(a.id);
+        groupActions.appendChild(rcBtn);
+        window.renderReverseCountBar(rcOn ? a : null);
+
         const grid = document.getElementById('dashGridContainer'); grid.innerHTML = '';
         data.roster.forEach((s, i) => {
             const isAssigned = (a.assignedIndices === 'all') || (a.assignedIndices && a.assignedIndices.includes(i));
             const st = a.statuses[i] || 0; 
             const div = document.createElement('div'); div.className = `seatItem ${!isAssigned ? 'not-assigned' : ''}`;
+            if (rcOn && isAssigned) div.className += st === 0 ? (rcNow.missing.has(i) ? ' rc-missing' : ' rc-will-yellow') : ' rc-skip';
             
             let oldDebts = [];
             if(isAssigned) {
@@ -2944,7 +3253,7 @@ function getRankHtml(exp) {
             div.innerHTML = `
                 <div style="position: relative; flex-shrink: 0;">
                     ${badgeHtml}
-                    <div class="seat s${st}" onclick="window.toggleStatus(${id}, ${i})">${s.no}</div>
+                    <div class="seat s${st}" onclick="${rcOn ? `window.toggleReverseMissing(${id}, ${i})` : `window.toggleStatus(${id}, ${i})`}">${s.no}</div>
                 </div>
                 <div class="seatName">
                     <span style="display:inline-flex; align-items:center; gap:3px;">${escapeHtml(s.name)}${(() => {
@@ -3001,13 +3310,8 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         renderStudentStatus();
     });
 
-    let hideTodayRedo = false;
-    document.getElementById('btnToggleTodayRedo').addEventListener('click', (e) => {
-        hideTodayRedo = !hideTodayRedo;
-        e.currentTarget.innerHTML = hideTodayRedo ? '<i class="bi bi-calendar-x-fill"></i> ' : '<i class="bi bi-calendar-check"></i> ';
-        e.currentTarget.style.color = hideTodayRedo ? 'var(--danger)' : 'var(--muted)';
-        renderStudentStatus();
-    });
+    document.getElementById('btnToggleTodayRedo').addEventListener('click', () => window.toggleHideUnrevealed());
+    window.__redoRevealHour = () => getRedoRevealHour();
     
     document.getElementById('btnSortDirection').addEventListener('click', (e) => {
         currentSortAsc = !currentSortAsc;
@@ -3075,7 +3379,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
 
         let studentDataList = data.roster.map((s, i) => {
             const debts = getStudentDebts(i)
-                .filter(({ a, st }) => !(hideTodayRedo && isTodayRedoCrownExempt(a, st)))   // 📅 按鈕只影響清單顯示
+                .filter(({ a, st }) => !hideUnrevealedRedo(a, st))   // 🌙 按鈕只影響清單顯示（全冠王規則不變）
                 .map(({ a, st }) => ({ id: a.id, title: a.title, st: st, date: a.date, subject: a.subject || '其他' }));
             return { s: s, i: i, debts: debts, debtCount: debts.length };
         });
@@ -3283,7 +3587,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
                 if (indices === 'all' || indices.includes(i)) {
                     const st = (a.statuses || [])[i] || 0;
                     if (st === 0 || st === 2) {
-                        if (hideTodayRedo && isTodayRedoCrownExempt(a, st)) continue;
+                        if (hideUnrevealedRedo(a, st)) continue;
                         pendingCount++; 
                     }
                 }
@@ -4355,11 +4659,12 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
                 else list.innerHTML = '<p style="color:var(--success)">目前無人欠款！</p>';
             }
             document.getElementById('adminProfileModal').classList.add('show');
+            window.updateCapacityPanel && window.updateCapacityPanel();
         });
     }
 
-    document.getElementById('btnDownloadArchive').addEventListener('click', () => {
-        const arcs = data.assignments.filter(a => a.archived); 
+    document.getElementById('btnDownloadArchive').addEventListener('click', async () => {
+        const arcs = (await window.vaultAll('arch').catch(() => [])).concat(data.assignments.filter(a => a.archived)).sort((a, b) => (a.date || '').localeCompare(b.date || '')); 
         if(!arcs.length) { alert("無封存資料"); return; }
         let csv = "\uFEFF發布日期,內容,導師," + data.roster.map(s => s.name).join(",") + "\n";
         arcs.forEach(a => { 
@@ -4370,8 +4675,9 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         const el = document.createElement("a"); el.href=url; el.download="封存.csv"; el.click();
     });
 
-document.getElementById('btnExportJSON').addEventListener('click', () => {
-    const backupData = JSON.stringify(data, null, 2);
+document.getElementById('btnExportJSON').addEventListener('click', async () => {
+    const vault = window.vaultSnapshot ? await window.vaultSnapshot() : {};
+    const backupData = JSON.stringify({ ...data, ...vault }, null, 2);
     const blob = new Blob([backupData], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const dateStr = getTaipeiDateString();
@@ -4386,7 +4692,7 @@ document.getElementById('btnExportJSON').addEventListener('click', () => {
     window.markBackupDownloaded();
 });
 
-document.getElementById('btnRestoreCloudBackup')?.addEventListener('click', () => window.restoreCloudBackup());
+document.getElementById('btnRestoreCloudBackup')?.addEventListener('click', () => window.openCloudBackups());
 document.getElementById('btnImportJSONTrigger').addEventListener('click', () => {
     document.getElementById('ipImportJSON').click();
 });
@@ -4408,11 +4714,16 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
                     throw new Error("格式不正確：找不到冒險者名冊資料");
                 }
 
-                if (confirm("⚠️ 注意：還原備份將會覆蓋掉目前公會的所有資料（包含等級、任務與點名紀錄）。\n\n確定要繼續嗎？")) {
+                if (typedConfirm(`⚠️ 還原備份將會覆蓋掉目前公會的所有資料（包含等級、任務與點名紀錄）。\n備份內容：${importedData.roster.length} 位學生、${(importedData.assignments || []).length} 件委託`, "還原")) {
                     // 更新記憶體中的資料
+                    const keepVaultIdx = data.settings && data.settings.vault;
                     data = importedData;
                     if (!data.settings) data.settings = {};
+                    if (keepVaultIdx && !importedData.vaultLogs && !importedData.vaultArch) data.settings.vault = keepVaultIdx;
                     data.settings.dataResetAt = getTaipeiDateString();
+                    const vaultPart = { vaultLogs: data.vaultLogs, vaultArch: data.vaultArch };
+                    delete data.vaultLogs; delete data.vaultArch;
+                    window.vaultRestoreFrom && window.vaultRestoreFrom(vaultPart);
                     
                     // 強制觸發存檔到 Firebase
                     triggerAutoSave();
@@ -4435,10 +4746,11 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
         reader.readAsText(file);
     });
 
-    document.getElementById('btnDownloadExpLogs').addEventListener('click', () => {
-        if(!data.expLogs || data.expLogs.length === 0) { alert("目前無任何 EXP 異動紀錄"); return; }
+    document.getElementById('btnDownloadExpLogs').addEventListener('click', async () => {
+        const allLogs = (await window.vaultAll('logs').catch(() => [])).concat(data.expLogs || []);
+        if(allLogs.length === 0) { alert("目前無任何 EXP 異動紀錄"); return; }
         let csv = "\uFEFF紀錄時間,姓名,變動,原因\n";
-        data.expLogs.forEach(log => {
+        allLogs.forEach(log => {
             csv += `"${log.time}","${log.name}","${log.delta}","${log.reason}"\n`;
         });
         const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); 
@@ -4446,7 +4758,8 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     });
 
     document.getElementById('btnClearAssignments').addEventListener('click', () => { 
-        if(confirm("警告：這將銷毀所有任務與出缺席紀錄！\n確定要繼續嗎？")) { 
+        if(typedConfirm("警告：這將銷毀所有任務與出缺席紀錄！", "刪除")) { 
+            window.vaultClear && window.vaultClear('arch');
             
             const clearExp = confirm("是否要一併【清空】所有冒險者的「經驗值」與「金幣」？\n\n[確定]：連同經驗值、金幣與最高等級一起歸零\n[取消]：只刪除任務，保留現有等級與財產");
             
@@ -4481,34 +4794,38 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
         setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
     const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    window.semesterWrapUp = function() {
+    window.semesterWrapUp = async function() {
+        showToast('📦 正在整理整學期的資料（包含封存庫）…');
+        const vault = await window.vaultSnapshot();
+        const allArch = vault.vaultArch || [], allLogs = (vault.vaultLogs || []).concat(data.expLogs || []);
         const [y, m] = getTaipeiDateString().split('-').map(Number);
         const roc = y - 1911;
         const guess = m >= 8 ? `${roc}上` : (m <= 1 ? `${roc - 1}上` : `${roc - 1}下`);
-        const nA = (data.assignments || []).length, nL = (data.expLogs || []).length;
+        const nA = (data.assignments || []).length + allArch.length, nL = allLogs.length;
         const label = prompt(`🎓 學期結束一鍵整理\n\n會先下載 3 個檔案（完整備份、全部 ${nA} 件委託、${nL} 筆加扣分日誌），然後清空委託與加扣分日誌。\n等級、EXP、金幣、萌寵、名冊、座位、出缺席都會保留。\n\n請輸入這學期的名稱（會用在檔名），按確定開始：`, guess);
         if (label === null) return;
         const tag = (label.trim() || guess).replace(/[\\/:*?"<>|]/g, '');
         // ① 完整備份
-        downloadText(JSON.stringify(data, null, 2), `冒險者公會_${tag}_學期備份.json`, 'application/json');
+        downloadText(JSON.stringify({ ...data, ...vault }, null, 2), `冒險者公會_${tag}_學期備份.json`, 'application/json');
         // ② 全部委託（含封存）
         const order = data.roster.map((_, i) => i);
         let csv = '\uFEFF' + ['日期', '科目', '內容', '老師', '封存'].concat(order.map(i => `${data.roster[i].no}號 ${data.roster[i].name}`)).map(csvCell).join(',') + '\n';
-        [...data.assignments].sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach(a => {
+        [...allArch, ...data.assignments].sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach(a => {
             const idxs = a.assignedIndices || 'all';
             csv += [a.date, a.subject || '', a.title, a.teacher || '', a.archived ? '是' : ''].concat(order.map(i => (idxs === 'all' || idxs.includes(i)) ? ['未交', '已交', '訂正', '完成'][(a.statuses || [])[i] || 0] : '—')).map(csvCell).join(',') + '\n';
         });
         downloadText(csv, `冒險者公會_${tag}_全部委託.csv`, 'text/csv');
         // ③ 加扣分日誌
         let lcsv = '\uFEFF紀錄時間,姓名,變動,原因\n';
-        (data.expLogs || []).forEach(l => { lcsv += [l.time, l.name, l.delta, l.reason].map(csvCell).join(',') + '\n'; });
+        allLogs.forEach(l => { lcsv += [l.time, l.name, l.delta, l.reason].map(csvCell).join(',') + '\n'; });
         downloadText(lcsv, `冒險者公會_${tag}_加扣分日誌.csv`, 'text/csv');
         window.markBackupDownloaded && window.markBackupDownloaded();
-        setTimeout(() => {
-            if (!confirm(`📥 3 個檔案已經下載（請確認下載資料夾裡有看到）。\n\n現在要清空 ${nA} 件委託和 ${nL} 筆加扣分日誌嗎？\n（按取消就只下載、不清空）`)) return;
+        setTimeout(async () => {
+            if (!typedConfirm(`📥 3 個檔案已經下載（請確認下載資料夾裡有看到）。\n現在要清空 ${nA} 件委託和 ${nL} 筆加扣分日誌嗎？（按取消就只下載、不清空）`, '清空')) return;
             data.assignments = [];
             data.expLogs = [];
             if (!data.settings) data.settings = {};
+            await window.vaultClear('logs'); await window.vaultClear('arch');
             data.settings.dataResetAt = getTaipeiDateString();
             data.settings.lastSemester = tag;
             currentAssignmentId = null;
@@ -5061,7 +5378,7 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
 
     document.getElementById('btnConfirmArchive').addEventListener('click', () => {
         const a = data.assignments.find(x => x.id == targetAssignmentIdToDelete);
-        if(a) { a.archived = true; triggerAutoSave(); renderDashboard(); }
+        if(a) { a.archived = true; a.archivedAt = getTaipeiDateString(); triggerAutoSave(); renderDashboard(); }
         document.getElementById('deleteChoiceModal').classList.remove('show');
     });
 
@@ -5276,13 +5593,13 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     function missSeatSort(a, b) { const na = parseInt(missSeatNo(a), 10), nb = parseInt(missSeatNo(b), 10); return (isNaN(na) || isNaN(nb)) ? String(missSeatNo(a)).localeCompare(String(missSeatNo(b))) : na - nb; }
     // 這件作業目前「未交」與「需訂正」的學生（依座號排序）
     function missPendingOf(a) {
-        const grey = [], orange = [];
+        const grey = [], orange = [], hidden = [];
         (data.roster || []).forEach((s, i) => {
             if (!isAssignedTo(a, i)) return;
             const st = (a.statuses || [])[i] || 0;
-            if (st === 0) grey.push(i); else if (st === 2) orange.push(i);
+            if (st === 0) grey.push(i); else if (st === 2) { if (hideUnrevealedRedo(a, st)) hidden.push(i); else orange.push(i); }
         });
-        return { grey: grey.sort(missSeatSort), orange: orange.sort(missSeatSort) };
+        return { grey: grey.sort(missSeatSort), orange: orange.sort(missSeatSort), hidden };
     }
     function missActiveAssignments() {
         return ((data && data.assignments) || []).filter(a => !a.archived)
@@ -5336,7 +5653,10 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
                 <div class="miss-task-sub">${sub}</div>
             </div>`;
         }).join('');
-        board.innerHTML = `<div class="miss-list">${items}</div>` + (anyLeft ? '' : '<div class="miss-allclear">🎉 這節要處理的都完成了，可以下課囉！</div>');
+        const hiddenN = chosen.reduce((n, a) => n + missPendingOf(a).hidden.length, 0);
+        const hiddenNote = hiddenN ? `<div class="miss-hidden-note">🌙 另有 ${hiddenN} 人次是今天剛改完的訂正，學生晚上才看得到，先不列出 <button onclick="window.toggleHideUnrevealed()">顯示</button></div>`
+            : (!window.__hideUnrevealed ? `<div class="miss-hidden-note">👀 目前連還沒公布的訂正也一起顯示 <button onclick="window.toggleHideUnrevealed()">隱藏</button></div>` : '');
+        board.innerHTML = `<div class="miss-list">${items}</div>` + (anyLeft ? '' : '<div class="miss-allclear">🎉 這節要處理的都完成了，可以下課囉！</div>') + hiddenNote;
     };
 
     document.getElementById('btnOpenMissing').onclick = () => { openTool('panelMissing'); window.renderMissingPanel(); };
@@ -7728,6 +8048,38 @@ function applyMeadowTimeTheme() {
 
 // 👑 全冠王規則：今天發布的作業被標成「需訂正」，到下一個上課日之前都仍然算全冠王；下一個上課日還沒訂正就和未交一樣
 //    📅 週五的需訂正：週六、週日都還不算欠款，下週一才算（國定假日不在內）
+// 🌙 還沒公布的訂正：今天剛改完的需訂正，學生要到晚上公布時間（預設 21:00；週五的到週日）才看得到。
+//    老師端可以先藏起來，免得不小心催學生訂正他還看不到的作業。設定存在這台裝置，預設「隱藏」。
+window.__hideUnrevealed = (() => { try { return localStorage.getItem('guild_hide_unrevealed') !== '0'; } catch (e) { return true; } })();
+function isRedoUnrevealed(a, st) {
+    if (st !== 2 || !a || !a.date) return false;
+    const h = window.__redoRevealHour ? window.__redoRevealHour() : 21;
+    if (h < 0) return false;
+    const today = getTaipeiDateString();
+    if (a.date > today) return false;
+    const rd = addDaysYMD(nextSchoolDayAfter(a.date), -1);
+    if (today < rd) return true;
+    if (today > rd) return false;
+    const hourNow = parseInt(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hour12: false }), 10) % 24;
+    return hourNow < h;
+}
+window.isRedoUnrevealed = isRedoUnrevealed;
+const hideUnrevealedRedo = (a, st) => window.__hideUnrevealed && isRedoUnrevealed(a, st);
+window.toggleHideUnrevealed = function() {
+    window.__hideUnrevealed = !window.__hideUnrevealed;
+    try { localStorage.setItem('guild_hide_unrevealed', window.__hideUnrevealed ? '1' : '0'); } catch (e) {}
+    showToast(window.__hideUnrevealed ? '🌙 已隱藏還沒公布的訂正（學生晚上才看得到的那些）' : '👀 顯示全部訂正（包含還沒公布給學生的）');
+    window.syncHideUnrevealedUI && window.syncHideUnrevealedUI();
+    window.renderAll();
+};
+window.syncHideUnrevealedUI = function() {
+    const b = document.getElementById('btnToggleTodayRedo');
+    if (b) {
+        b.innerHTML = window.__hideUnrevealed ? '<i class="bi bi-moon-stars-fill"></i> 未公布訂正：隱藏' : '<i class="bi bi-eye"></i> 未公布訂正：顯示';
+        b.style.color = window.__hideUnrevealed ? '#7c3aed' : 'var(--muted)';
+    }
+};
+
 function isTodayRedoCrownExempt(a, st) {
     if (st !== 2 || !a || !a.date) return false;
     const today = getTaipeiDateString();
@@ -7750,14 +8102,27 @@ window.toggleLateEntry = function() {
 
 // 🔄 反向清點：只點「沒交」的人，按完成後其他目前灰燈的人一起變黃燈
 let reverseCount = null;   // { aid, missing:Set }
-window.startReverseCount = function() {
-    const aid = currentAssignmentId;
+window.startReverseCount = function(aidArg) {
+    const aid = aidArg != null ? aidArg : currentAssignmentId;
     const a = data.assignments.find(x => x.id == aid);
     if (!a) return;
     reverseCount = { aid: a.id, missing: new Set() };
-    renderHomeView();
+    window.renderAll();
 };
-window.cancelReverseCount = function() { reverseCount = null; renderHomeView(); };
+window.cancelReverseCount = function() { reverseCount = null; window.renderAll(); };
+window.getReverseCount = () => reverseCount;
+window.__clearReverseCount = () => { reverseCount = null; renderReverseCountBar(null); };
+window.toggleReverseMissing = function(aid, sidx) {
+    const a = data.assignments.find(x => x.id == aid);
+    if (!a || !reverseCount || reverseCount.aid != a.id) return false;
+    const idxs = a.assignedIndices || 'all';
+    if (!(idxs === 'all' || idxs.includes(sidx))) return true;
+    if (((a.statuses || [])[sidx] || 0) !== 0) { showToast('這位已經交了（不是灰燈），反向清點不會動他'); return true; }
+    if (reverseCount.missing.has(sidx)) reverseCount.missing.delete(sidx); else reverseCount.missing.add(sidx);
+    window.renderAll();
+    return true;
+};
+window.renderReverseCountBar = a => renderReverseCountBar(a);
 window.finishReverseCount = function() {
     if (!reverseCount) return;
     const a = data.assignments.find(x => x.id == reverseCount.aid);
@@ -7765,7 +8130,7 @@ window.finishReverseCount = function() {
     const missingN = reverseCount.missing.size;
     reverseCount = null;
     if (a && idx.length) window.bulkSetStatus(a.id, idx, 1, '反向清點・已交');
-    else renderHomeView();
+    else window.renderAll();
     if (a && missingN) setTimeout(() => showToast(`📋 ${missingN} 人維持未交（灰燈）`), 1800);
 };
 function reverseCountTargets(a) {
@@ -8437,14 +8802,7 @@ window.selectHomeQuest = function(aid) {
 window.handleHomeSeatClick = function(aid, sidx) {
     const a = data.assignments.find(x => x.id == aid);
     if (!a) return;
-    if (reverseCount && reverseCount.aid == a.id) {
-        const idxs = a.assignedIndices || 'all';
-        if (!(idxs === 'all' || idxs.includes(sidx))) return;
-        if (((a.statuses || [])[sidx] || 0) !== 0) { showToast('這位已經交了（不是灰燈），反向清點不會動他'); return; }
-        if (reverseCount.missing.has(sidx)) reverseCount.missing.delete(sidx); else reverseCount.missing.add(sidx);
-        renderHomeView();
-        return;
-    }
+    if (reverseCount && reverseCount.aid == a.id) { window.toggleReverseMissing(a.id, sidx); return; }
     const wasCleared = isStudentAllCleared(sidx);
     const curSt = (a.statuses || [])[sidx] || 0;
 

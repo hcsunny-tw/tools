@@ -2,9 +2,9 @@
 <html lang="zh-Hant-TW" data-theme="light" data-color-theme="guild">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="7.17.2">
+  <meta name="app-version" content="7.20.0">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.17.2🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.20.0🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -1132,7 +1132,7 @@
     .group-draw-result div b { color:var(--danger); }
 
     /* 💾 備份提醒（左下角） */
-    .backup-reminder { position: fixed; left: 16px; bottom: 16px; z-index: 900; max-width: 340px; background: var(--card-bg, #fff); color: var(--text-main, #333); border: 2px solid #f59e0b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.2); display: flex; flex-direction: column; gap: 8px; font-weight: 800; font-size: 14px; }
+    .backup-reminder { position: fixed; left: 16px; bottom: 16px; z-index: 2000; max-width: 340px; background: var(--card-bg, #fff); color: var(--text-main, #333); border: 2px solid #f59e0b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.2); display: flex; flex-direction: column; gap: 8px; font-weight: 800; font-size: 14px; }
     .backup-reminder small { display: block; font-size: 11.5px; font-weight: 600; opacity: .75; margin-top: 2px; }
     .backup-reminder .br-btns { display: flex; gap: 6px; justify-content: flex-end; }
     @media (max-width: 600px) { .backup-reminder { left: 10px; right: 10px; max-width: none; bottom: 78px; } }
@@ -1175,6 +1175,51 @@
     .rescue-table tr.off td { opacity: .45; }
     .rescue-tag { font-size: 10px; background: #fee2e2; color: #b91c1c; border-radius: 999px; padding: 1px 6px; font-weight: 900; }
     .rescue-warn { background: #fef3c7; border: 2px solid #f59e0b; border-radius: 10px; padding: 10px 12px; font-weight: 800; font-size: 13px; line-height: 1.6; margin-bottom: 8px; color: #78350f; }
+
+    /* ☁️ 每日備份清單 */
+    .cb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--tbl-border); border-radius: 10px; margin-bottom: 6px; }
+    .cb-row small { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+    /* 🔒 螢幕鎖：畫面看得到（計時器、跑馬燈照常投影），但點不到 */
+    #lockShield { display: none; position: fixed; inset: 0; z-index: 99990; background: rgba(30, 20, 10, .06); cursor: pointer; }
+    body.screen-locked #lockShield { display: block; }
+    #lockShield .lock-pill { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: #78350f; color: #fff; font-weight: 900; font-size: 15px; padding: 8px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.3); white-space: nowrap; }
+    #pinPadModal { display: none; position: fixed; inset: 0; z-index: 99995; background: rgba(0,0,0,.45); align-items: center; justify-content: center; }
+    #pinPadModal.show { display: flex; }
+    #pinBox { background: #fffbeb; color: #3b2418; border: 3px solid #b45309; border-radius: 22px; padding: 18px 20px 14px; width: min(320px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+    #pinTitle { font-size: 18px; font-weight: 900; }
+    #pinDots { display: flex; gap: 14px; } #pinDots i { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #b45309; } #pinDots i.on { background: #b45309; }
+    #pinMsg { min-height: 18px; font-size: 12.5px; font-weight: 800; color: #b91c1c; text-align: center; }
+    .pin-keys { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; }
+    .pin-keys button { height: 56px; border-radius: 16px; border: 2px solid #fcd34d; background: #fff; font-size: 24px; font-weight: 900; color: #3b2418; cursor: pointer; font-family: inherit; }
+    .pin-keys button:active { transform: scale(.95); background: #fef3c7; }
+    .pin-keys .pin-x { font-size: 15px; }
+    #pinForgot { border: none; background: none; color: #92400e; font-size: 12.5px; font-weight: 800; text-decoration: underline; cursor: pointer; font-family: inherit; }
+
+    /* 📦 資料容量 */
+    .capacity-panel { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 800; }
+    .cap-row { display: grid; grid-template-columns: 82px 1fr 42px; align-items: center; gap: 8px; }
+    .cap-bar { height: 10px; border-radius: 5px; background: var(--tbl-alt, #eee); overflow: hidden; } .cap-bar i { display: block; height: 100%; }
+    .cap-row b { text-align: right; } .cap-note { font-size: 11.5px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+    /* 🛟 救回後待補 */
+    .rescue-todo { position: fixed; left: 16px; bottom: 16px; z-index: 2000; width: 300px; background: var(--card-bg, #fff); border: 2px solid #0ea5e9; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.2); overflow: hidden; }
+    .rescue-todo .rt-head { width: 100%; border: none; background: #0ea5e9; color: #fff; font-weight: 900; font-size: 14px; padding: 8px 12px; text-align: left; cursor: pointer; font-family: inherit; }
+    .rescue-todo .rt-list { display: flex; flex-direction: column; padding: 6px 10px 10px; gap: 4px; max-height: 50vh; overflow: auto; }
+    .rescue-todo label { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; font-weight: 800; cursor: pointer; color: var(--text-main, #333); }
+    .rescue-todo label small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+    .rescue-todo label.done span { text-decoration: line-through; opacity: .55; }
+    .rescue-todo input { margin-top: 3px; }
+    body.has-rescue-todo .backup-reminder { bottom: auto; top: 90px; }
+    @media (max-width: 600px) { .rescue-todo { left: 10px; right: 10px; width: auto; bottom: 78px; } }
+
+    /* 🔄 委託看板反向清點、🌙 未公布訂正 */
+    .rc-dash-on { background: #f59e0b !important; color: #fff !important; border-color: #f59e0b !important; }
+    .seatItem.rc-will-yellow .seat { outline: 3px dashed #facc15; outline-offset: 2px; }
+    .seatItem.rc-missing .seat { outline: 3px solid #ef4444; outline-offset: 2px; }
+    .seatItem.rc-missing { position: relative; }
+    .seatItem.rc-missing::after { content: '沒交'; position: absolute; bottom: -8px; left: 14px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 900; border-radius: 999px; padding: 0 6px; }
+    .seatItem.rc-skip { opacity: .4; }
+    .miss-hidden-note { margin-top: 10px; font-size: 13px; font-weight: 800; color: #6d28d9; background: #f5f3ff; border: 1.5px dashed #c4b5fd; border-radius: 10px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .miss-hidden-note button { border: none; background: #7c3aed; color: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 900; cursor: pointer; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -1243,6 +1288,7 @@
                   <i class="bi bi-star-fill"></i> <span id="classStarCountText" style="font-size: 16px; font-weight: 900; margin-left: 2px;">0</span>
               </div>
               <div style="width:1px; height:16px; background:var(--tbl-border); margin:0 4px;"></div>
+ <button class="btn ghost nav-btn" id="btnLockNow" onclick="window.lockScreen()" title="馬上鎖住畫面（離開座位時按）"><i class="bi bi-lock-fill"></i><span class="nav-text">鎖定</span></button>
         <button class="btn ghost nav-btn" id="btnRefreshData" title="手動重新整理 (多裝置同步時使用)"><i class="bi bi-arrow-clockwise"></i><span class="nav-text">重整</span></button>
         <button class="btn ghost nav-btn active-view" id="btnNavHome" onclick="window.switchView('view-home')" title="登記首頁 (全冠王萌寵牧場)"><i class="bi bi-house-heart-fill"></i> <span class="nav-text">登記首頁</span></button>
         <button class="btn ghost nav-btn" id="btnNavDashboard" onclick="window.switchView('view-dashboard')" title="委託看板"><i class="bi bi-columns-gap"></i> <span class="nav-text">委託看板</span></button>
@@ -1401,7 +1447,7 @@
                     <button class="btn sm ghost" id="btnToggleClearStudents" style="border:none; background:transparent; padding:2px 6px; color:var(--muted); font-weight:bold;" title="隱藏無欠款者"><i class="bi bi-eye-slash"></i> </button>
                     <button class="btn sm ghost" id="btnToggleDebtSort" style="border:none; background:transparent; padding:2px 6px; color:var(--primary); font-weight:bold;" title="任務排序切換：依日期 / 依科目"><i class="bi bi-tags-fill"></i> </button>
                     <div style="width:1px; height:16px; background:var(--tbl-border); margin:0 4px;"></div>
-                    <button class="btn sm ghost" id="btnToggleTodayRedo" style="border:none; background:transparent; padding:2px 6px; color:var(--muted); font-weight:bold;" title="切換：清單中顯示 / 隱藏「今日需訂正」（今天的需訂正一律仍算全冠王）"><i class="bi bi-calendar-check"></i> </button>
+                    <button class="btn sm ghost" id="btnToggleTodayRedo" style="border:none; background:transparent; padding:2px 6px; color:var(--muted); font-weight:bold;" title="切換：隱藏／顯示「今天剛改完、學生晚上才看得到」的訂正（只影響顯示，全冠王規則不變）"><i class="bi bi-moon-stars-fill"></i> 未公布訂正：隱藏</button>
                   </div>
               </div>
 
@@ -1604,7 +1650,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.17.2. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.20.0. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
@@ -1674,7 +1720,8 @@
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto;">
                   <button class="btn sm secondary" id="btnExportJSON" title="匯出整個公會的資料備份"><i class="bi bi-cloud-arrow-down-fill"></i> 備份下載</button>
                   <button class="btn sm ghost" id="btnImportJSONTrigger" title="從電腦檔案還原公會資料"><i class="bi bi-cloud-arrow-up-fill"></i> 備份載入</button>
-                  <button class="btn sm ghost" id="btnRestoreCloudBackup" title="還原雲端自動週備份"><i class="bi bi-clock-history"></i> 雲端週備份</button>
+                  <button class="btn sm ghost" id="btnRestoreCloudBackup" title="還原雲端自動週備份"><i class="bi bi-clock-history"></i> 雲端每日備份</button>
+                  <button class="btn sm ghost" id="btnLockSettings" onclick="window.lockSettings()"><i class="bi bi-shield-lock"></i> 設定螢幕鎖密碼</button>
                   <button class="btn sm ghost" onclick="window.openRescueTool()" title="老師端資料不見時，用學生小屋的資料救回名冊"><i class="bi bi-life-preserver"></i> 從學生小屋救回</button>
                   <input type="file" id="ipImportJSON" accept=".json" style="display: none;">
                   
@@ -1749,6 +1796,10 @@
                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                        <button class="btn sm secondary" id="btnDownloadArchive" title="下載封存任務 (CSV)"><i class="bi bi-file-earmark-spreadsheet"></i> 下載封存任務 (CSV)</button>
                        <button class="btn sm secondary" id="btnDownloadExpLogs" title="下載加扣分紀錄 (CSV)"><i class="bi bi-file-earmark-text"></i> 下載加扣分紀錄 (CSV)</button>
+                   </div>
+                   <div style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--tbl-border);">
+                       <div style="font-weight:900; margin-bottom:6px;">📦 資料容量（雲端每份上限約 1MB）</div>
+                       <div id="capacityPanel" class="capacity-panel"></div>
                    </div>
                    <div style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--tbl-border);">
                        <button class="btn sm" id="btnSemesterWrapUp" title="下載完整備份與紀錄後，清空委託與日誌；等級、金幣、萌寵保留"><i class="bi bi-mortarboard-fill"></i> 🎓 學期結束一鍵整理</button>
@@ -2530,6 +2581,34 @@
   </style>
 
   <!-- 🌟 Bubble Check 風格：立體扭蛋機與百種萌寵圖鑑 Modal -->
+  <!-- ☁️ 雲端每日備份 -->
+  <div id="cloudBackupModal" class="modal-overlay" onclick="if(event.target===this)this.classList.remove('show')">
+      <div class="modal-content" style="max-width:520px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="margin:0;">☁️ 雲端每日備份</h3>
+              <button class="btn sm ghost" onclick="document.getElementById('cloudBackupModal').classList.remove('show')"><i class="bi bi-x-lg"></i></button>
+          </div>
+          <div id="cloudBackupBody"></div>
+      </div>
+  </div>
+
+  <!-- 🔒 螢幕鎖 -->
+  <div id="lockShield" class="no-print" onclick="window.openLockFromShield()"><div class="lock-pill">🔒 已鎖定・點一下輸入密碼解鎖</div></div>
+  <div id="pinPadModal" class="no-print" onclick="if(event.target===this && !window.isScreenLocked()) window.closePinPad()">
+      <div id="pinBox">
+          <div id="pinTitle">🔒 輸入密碼解鎖</div>
+          <div id="pinDots"></div>
+          <div id="pinMsg"></div>
+          <div class="pin-keys">
+              <button onclick="window.pinPress('1')">1</button><button onclick="window.pinPress('2')">2</button><button onclick="window.pinPress('3')">3</button>
+              <button onclick="window.pinPress('4')">4</button><button onclick="window.pinPress('5')">5</button><button onclick="window.pinPress('6')">6</button>
+              <button onclick="window.pinPress('7')">7</button><button onclick="window.pinPress('8')">8</button><button onclick="window.pinPress('9')">9</button>
+              <button class="pin-x" onclick="window.closePinPad()">取消</button><button onclick="window.pinPress('0')">0</button><button class="pin-x" onclick="window.pinPress('del')">⌫</button>
+          </div>
+          <button id="pinForgot" onclick="window.forgotPin()">忘記密碼？用老師 Google 帳號解鎖</button>
+      </div>
+  </div>
+
   <!-- 🛟 從學生小屋救回名冊 -->
   <div id="rescueModal" class="modal-overlay">
       <div class="modal-content" style="max-width:760px;">
@@ -2827,6 +2906,6 @@
       </div>
   </div>
 
-  <script type="module" src="app.js?v=7.17.2"></script>
+  <script type="module" src="app.js?v=7.20.0"></script>
 </body>
 </html>
