@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 晴光遊樂園 Sunshine Arcade 首頁 v2.0.0 -->
+<title>晴光遊樂園 Sunshine Arcade｜筱晴老師的教育遊戲</title>
+<meta name="description" content="國語、英語、數學、打字……給國小孩子邊玩邊學的互動教育遊戲，由筱晴老師設計製作。">
+<meta property="og:title" content="晴光遊樂園 Sunshine Arcade">
+<meta property="og:description" content="國語、英語、數學、打字……邊玩邊學的互動教育遊戲">
+<meta property="og:image" content="https://hcsunny-tw.github.io/fun/img/og-cover.png">
+<meta property="og:url" content="https://hcsunny-tw.github.io/fun/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='75'>☀️</text></svg>">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+/* ===== 天空主題：白天／夜空／黃昏 ===== */
+:root, [data-theme="day"] {
+  --bg: #FFF8EC; --text: #2B2540; --sub: #5A5270; --panel: #FFFFFF;
+  --star: #F2B940; --star-op: .45; --orbit: rgba(43,37,64,.16);
+}
+[data-theme="night"] {
+  --bg: #13163A; --text: #F5F1FF; --sub: #C4BFE3; --panel: #22265A;
+  --star: #FFFFFF; --star-op: .8; --orbit: rgba(255,255,255,.22);
+}
+[data-theme="dusk"] {
+  --bg: linear-gradient(180deg,#2B2156 0%,#5B3474 50%,#8E4A72 100%);
+  --text: #FFF4EC; --sub: #F1D6E2; --panel: #3D2B66;
+  --star: #FFE3B0; --star-op: .75; --orbit: rgba(255,228,200,.28);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  background: var(--bg); background-attachment: fixed;
+  color: var(--text); transition: background .4s, color .4s;
+  overflow-x: hidden;
+}
+a { color: inherit; }
+button { font: inherit; }
+.hd { font-family: 'Huninn', 'Noto Sans TC', 'PingFang TC', sans-serif; font-weight: 400; }
+.hw { font-family: 'LXGW WenKai TC', 'Noto Sans TC', serif; }
+.wrap { position: relative; max-width: 1200px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* 背景星星 */
+#stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+#stars span { position: absolute; border-radius: 50%; background: var(--star); opacity: var(--star-op); }
+main, header, footer { position: relative; z-index: 1; }
+
+/* ===== 導覽列 ===== */
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 20px; padding-bottom: 20px; }
+.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.logo-icon {
+  width: 48px; height: 48px; border-radius: 16px; background: #FFD66B; color: #835400;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8px 16px rgba(122,84,40,.18), inset 0 -5px 0 rgba(0,0,0,.06), inset 0 4px 6px rgba(255,255,255,.8);
+}
+.logo-text { font-size: 24px; }
+.search {
+  flex: 1 1 240px; max-width: 400px; margin-left: auto; height: 48px; padding: 0 18px;
+  display: flex; align-items: center; gap: 10px; border-radius: 999px;
+  background: var(--panel); box-shadow: 0 8px 20px rgba(0,0,0,.08);
+}
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+.search input::placeholder { color: var(--sub); }
+.search-clear { border: 0; background: none; color: var(--sub); cursor: pointer; font-size: 20px; padding: 0 4px; display: none; }
+.theme-group { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel); box-shadow: 0 8px 20px rgba(0,0,0,.08); }
+.theme-group button { height: 44px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer; font-size: 15px; background: transparent; color: var(--text); }
+.theme-group button[aria-pressed="true"] { background: #FFD66B; color: #3D2A00; }
+.teacher-link {
+  height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px;
+  background: #E6CFA6; color: #3D2A12; text-decoration: none; font-size: 15px; font-weight: 700;
+}
+
+/* ===== 主視覺 ===== */
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 32px; padding-top: 24px; padding-bottom: 32px; }
+.hero-text { flex: 0 1 380px; }
+.tape {
+  display: inline-block; font-size: 18px; padding: 6px 18px; transform: rotate(-3deg);
+  background: rgba(255,214,107,.8); color: #5A3B00;
+}
+.hero h1 { font-size: 64px; line-height: 1.15; margin: 18px 0 14px; }
+.hero p { font-size: 19px; line-height: 1.7; color: var(--sub); margin: 0 0 26px; }
+.btn-random {
+  height: 56px; padding: 0 28px; border: 0; border-radius: 999px; cursor: pointer;
+  background: #C2410C; color: #fff; font-size: 20px;
+  box-shadow: 0 8px 0 #8F2F08, 0 16px 28px rgba(194,65,12,.3); transition: transform .1s, box-shadow .1s;
+}
+.btn-random:active { transform: translateY(6px); box-shadow: 0 2px 0 #8F2F08, 0 8px 14px rgba(194,65,12,.3); }
+.pick-msg { font-size: 22px; margin: 20px 0 0; min-height: 1em; }
+
+/* 本月新作（拍立得） */
+.new-col { flex: 0 0 210px; display: flex; flex-direction: column; gap: 24px; }
+.new-col h2 {
+  align-self: flex-start; font-size: 24px; margin: 0; padding: 2px 14px; transform: rotate(-1.5deg);
+  background: rgba(255,179,199,.75); color: #4A1630;
+}
+.polaroid {
+  position: relative; display: block; text-decoration: none; color: #2B2540;
+  background: #FFFFFF; padding: 10px 10px 12px; border-radius: 6px;
+  box-shadow: 0 10px 20px rgba(0,0,0,.14); transition: transform .25s;
+}
+.polaroid:hover { transform: rotate(0deg) scale(1.04) !important; }
+.polaroid .tape-strip { position: absolute; top: -10px; left: 50%; width: 70px; height: 20px; margin-left: -35px; opacity: .85; transform: rotate(-4deg); }
+.polaroid .pic { aspect-ratio: 16/10; border-radius: 4px; overflow: hidden; }
+.polaroid .cap { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 8px; }
+.polaroid .cap b { font-size: 17px; }
+.polaroid .cap small { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.sticker-new {
+  position: absolute; top: -12px; right: -10px; width: 44px; height: 44px; border-radius: 50%;
+  background: #C2410C; color: #fff; font-size: 13px; font-weight: 700; transform: rotate(12deg);
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* 星系 */
+.galaxy { flex: 1 1 380px; position: relative; height: 400px; }
+.orbit { position: absolute; border-style: dashed; border-color: var(--orbit); border-radius: 50%; pointer-events: none; }
+.orbit.o1 { left: -8%; right: -8%; top: 110px; height: 190px; border-width: 3px; transform: rotate(-8deg); }
+.orbit.o2 { left: 6%; right: 6%; top: 40px; height: 320px; border-width: 2px; transform: rotate(12deg); opacity: .7; }
+.planet { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text); }
+.planet .bob { position: absolute; inset: 0; animation: bob 6s ease-in-out infinite; }
+.planet .ball {
+  position: absolute; inset: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset -8px -12px 0 rgba(0,0,0,.08), 0 16px 28px rgba(0,0,0,.16);
+  transition: box-shadow .3s;
+}
+.planet .ring { position: absolute; left: -22%; top: 40%; width: 144%; height: 22%; border: 5px solid; border-radius: 50%; transform: rotate(-16deg); }
+.planet .name { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); white-space: nowrap; font-size: 17px; font-weight: 700; }
+.planet.active .ball { box-shadow: 0 0 0 8px rgba(255,214,107,.6), 0 0 40px rgba(255,214,107,.7), inset -8px -12px 0 rgba(0,0,0,.08); }
+@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .planet .bob { animation: none; } }
+
+/* ===== 所有遊戲 ===== */
+.games { padding-top: 24px; padding-bottom: 56px; }
+.games-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+.games-head h2 { font-size: 34px; margin: 0; }
+.games-head span { font-size: 15px; color: var(--sub); }
+.pills { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+.pill {
+  height: 46px; padding: 0 20px; border: 0; border-radius: 999px; cursor: pointer;
+  font-size: 16px; font-weight: 700; box-shadow: 0 4px 0 rgba(0,0,0,.06);
+}
+.pill[aria-pressed="true"] { color: #FFFFFF !important; box-shadow: 0 6px 0 rgba(0,0,0,.18); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px; }
+.card {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border-radius: 28px; text-decoration: none; color: inherit;
+  box-shadow: 0 14px 28px rgba(122,84,40,.14), inset 0 -6px 0 rgba(0,0,0,.04);
+  transition: transform .25s, box-shadow .3s;
+}
+.card:hover { transform: translateY(-6px); }
+.card.glow { box-shadow: 0 0 0 5px #FFB020, 0 0 40px rgba(255,176,32,.55); }
+.thumb { position: relative; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .fallback { font-size: 48px; }
+.cat-chip { position: absolute; top: 12px; left: 12px; background: #FFFFFF; font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
+.tape-new { position: absolute; top: 14px; right: -6px; background: #FFD66B; color: #5A3B00; font-size: 15px; font-weight: 700; padding: 3px 16px; transform: rotate(6deg); }
+.card-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.card-body h3 { font-size: 20px; margin: 0; }
+.card-body p {
+  font-size: 14px; line-height: 1.6; color: var(--sub); margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 13px; color: var(--sub); border: 0; background: rgba(127,110,90,.12); padding: 3px 10px; border-radius: 8px; cursor: pointer; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+.card-foot time { font-size: 13px; color: var(--sub); }
+.play {
+  display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px; border-radius: 999px;
+  color: #fff; text-decoration: none; font-size: 15px; font-weight: 700;
+}
+.empty { grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--sub); }
+.empty p { font-size: 18px; }
+.empty button { margin: 4px; }
+
+/* ===== 老師專區 ===== */
+.teacher { padding-bottom: 56px; }
+.kraft { position: relative; background: #E6CFA6; color: #3D2A12; border-radius: 28px; padding: 36px 32px 32px; }
+.kraft .t1, .kraft .t2 { position: absolute; width: 110px; height: 28px; }
+.kraft .t1 { top: -12px; left: 40px; background: rgba(168,214,240,.85); transform: rotate(-5deg); }
+.kraft .t2 { top: -10px; right: 48px; background: rgba(255,179,199,.85); transform: rotate(4deg); }
+.kraft h2 { font-size: 32px; margin: 0 0 4px; }
+.kraft > p { margin: 0 0 22px; font-size: 15px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+.tool {
+  display: block; text-decoration: none; background: #FFFDF6; border-radius: 12px; padding: 18px;
+  box-shadow: 0 8px 16px rgba(61,42,18,.15); transition: transform .25s;
+}
+.tool:hover { transform: rotate(0deg) translateY(-4px) !important; }
+.tool b { display: block; font-size: 19px; margin-bottom: 6px; }
+.tool span { font-size: 14px; line-height: 1.6; }
+
+/* ===== 頁尾 ===== */
+footer { text-align: center; padding: 0 24px 40px; font-size: 14px; color: var(--sub); }
+footer .links { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+footer .links a { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--panel); text-decoration: none; }
+
+/* 回到最上面 */
+#toTop {
+  position: fixed; right: 24px; bottom: 24px; z-index: 10; width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: #FFD66B; color: #3D2A00; cursor: pointer; box-shadow: 0 8px 0 #D99A14, 0 12px 24px rgba(0,0,0,.2);
+  opacity: 0; pointer-events: none; transform: translateY(20px); transition: all .3s;
+}
+#toTop.show { opacity: 1; pointer-events: auto; transform: none; }
+
+/* ===== 平板／手機 ===== */
+@media (max-width: 860px) {
+  .hero-text { flex: 1 1 100%; }
+  .new-col { flex: 1 1 100%; align-items: flex-start; }
+  .new-col .polaroid { width: 100%; max-width: 240px; }
+}
+@media (max-width: 640px) {
+  .hero h1 { font-size: 46px; }
+  .galaxy { height: 340px; }
+  .planet { transform: scale(.78); transform-origin: top left; }
+  .search { order: 3; flex-basis: 100%; max-width: none; margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<div id="stars" aria-hidden="true"></div>
+
+<header class="wrap nav">
+  <a href="./" class="logo" id="logo">
+    <span class="logo-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
+    <span class="hd logo-text">晴光遊樂園</span>
+  </a>
+  <label class="search">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <span class="sr-only">搜尋遊戲</span>
+    <input id="searchInput" type="search" placeholder="搜尋遊戲，例如：注音、打字" autocomplete="off">
+    <button type="button" class="search-clear" id="searchClear" aria-label="清除搜尋">×</button>
+  </label>
+  <div class="theme-group" role="group" aria-label="天空模式">
+    <button type="button" data-theme-btn="day">白天</button>
+    <button type="button" data-theme-btn="night">夜空</button>
+    <button type="button" data-theme-btn="dusk">黃昏</button>
+  </div>
+  <a href="#teacher" class="teacher-link">老師專區</a>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <div class="hero-text">
+      <span class="hw tape" id="updateTape">最近更新 ✿</span>
+      <h1 class="hd">晴光遊樂園</h1>
+      <p>國語、英語、數學、打字……邊玩邊學，<br>點星球，直接看那一科的遊戲</p>
+      <button type="button" class="hd btn-random" id="randomBtn">抽一個遊戲</button>
+      <p class="hw pick-msg" id="pickMsg" aria-live="polite"></p>
+    </div>
+
+    <div class="new-col" id="new">
+      <h2 class="hw">本月新作 ✿</h2>
+      <!-- JS 自動放入日期最新的兩款 -->
+    </div>
+
+    <div class="galaxy" id="galaxy">
+      <div class="orbit o1" aria-hidden="true"></div>
+      <div class="orbit o2" aria-hidden="true"></div>
+      <!-- JS 產生星球 -->
+    </div>
+  </section>
+
+  <section class="wrap games" id="games">
+    <div class="games-head">
+      <h2 class="hd">所有遊戲</h2>
+      <span>共 <b id="gameCount">0</b> 款</span>
+    </div>
+    <div class="pills" id="pills" role="group" aria-label="科目篩選"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="wrap teacher" id="teacher">
+    <div class="kraft">
+      <span class="t1" aria-hidden="true"></span><span class="t2" aria-hidden="true"></span>
+      <h2 class="hw">老師專區</h2>
+      <p>給老師用的小工具，學生不用點這裡喔</p>
+      <div class="tools" id="tools"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>© <span id="year">2026</span> 晴光遊樂園 Sunshine Arcade｜遊戲製作與設計：筱晴老師｜v2.0.0</p>
+  <div class="links">
+    <a href="https://www.facebook.com/profile.php?id=61578088267283" target="_blank" rel="noopener noreferrer">晴光科技實驗室</a>
+    <a href="https://sites.google.com/view/sunnypeng/" target="_blank" rel="noopener noreferrer">筱晴老師個人網站</a>
+  </div>
+</footer>
+
+<button type="button" id="toTop" aria-label="回到最上面">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>
+</button>
+
+<script>
+/* ============================================================
+   晴光遊樂園 v2.0.0
+   - 遊戲資料讀取 games.json（新增遊戲只要改 JSON）
+   - category 對應：國語遊戲／英語遊戲／數學遊戲／打字遊戲／其他遊戲 → 學生區；工具區 → 老師專區
+   ============================================================ */
+const VERSION = 'v2.0.0';
+
+// 科目設定：顏色、星球外觀、在星系中的位置
+const CATS = {
+  '國語遊戲': { key:'zh',    label:'國語', bg:'#FFDCCF', ink:'#B23A1E', base:'#FF9E80', hi:'#FFE3D6', deep:'#D9603F', glyph:'字', size:150, x:4,  y:20,  ring:null },
+  '英語遊戲': { key:'en',    label:'英語', bg:'#D6EBFF', ink:'#1D5B94', base:'#6FB6FF', hi:'#D8ECFF', deep:'#2F78C4', glyph:'Ab', size:110, x:62, y:0,   ring:'#FFD66B' },
+  '數學遊戲': { key:'math',  label:'數學', bg:'#D3F1E2', ink:'#1C6B4A', base:'#5FD3A0', hi:'#CFF5E3', deep:'#23946A', glyph:'×',  size:100, x:42, y:150, ring:null },
+  '打字遊戲': { key:'type',  label:'打字', bg:'#E8DCFB', ink:'#5A3A9C', base:'#B08CF0', hi:'#EDE4FD', deep:'#7650C2', glyph:'ㄅ', size:120, x:68, y:200, ring:'#FFB3C7' },
+  '其他遊戲': { key:'other', label:'其他', bg:'#FFEDB8', ink:'#835400', base:'#FFC94D', hi:'#FFF1C7', deep:'#D99A14', glyph:'玩', size:96,  x:12, y:250, ring:null }
+};
+const TEACHER_CAT = '工具區';
+const KEY_TO_CAT = Object.fromEntries(Object.entries(CATS).map(([name, c]) => [c.key, name]));
+const TAPES = ['rgba(168,214,240,.9)', 'rgba(255,214,107,.9)'];
+const ROTS = [-3, 2];
+
+let allGames = [];      // 學生遊戲
+let tools = [];         // 老師工具
+let currentCat = 'all'; // 'all' 或 CATS 的 key
+let query = '';
+let glowLink = null;
+
+// ---------- 小工具 ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+// 'YYYY-MM' → 月份序號，用來比較新舊
+const monthIndex = (d) => { const [y, m] = String(d || '0-0').split('-').map(Number); return y * 12 + (m || 0); };
+// 距今 2 個月內上架（含本月、上個月）標示 NEW
+const nowIdx = (() => { const n = new Date(); return n.getFullYear() * 12 + n.getMonth() + 1; })();
+const isNew = (g) => nowIdx - monthIndex(g.date) <= 1;
+const isExternal = (url) => !/^https:\/\/hcsunny-tw\.github\.io\//.test(url);
+
+// ---------- 啟動 ----------
+document.addEventListener('DOMContentLoaded', async () => {
+  $('#year').textContent = new Date().getFullYear();
+  initTheme();
+  drawStars();
+
+  try {
+    const res = await fetch('./games.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    data.sort((a, b) => monthIndex(b.date) - monthIndex(a.date)); // 新的在前
+    allGames = data.filter((g) => CATS[g.category]);
+    tools = data.filter((g) => g.category === TEACHER_CAT);
+  } catch (err) {
+    console.error('無法載入遊戲資料：', err);
+    $('#grid').innerHTML = '<div class="empty"><p>遊戲資料載入失敗，請重新整理頁面試試看。</p></div>';
+    return;
+  }
+
+  // 網址參數 ?cat=zh 直接開啟該科
+  const urlCat = new URLSearchParams(location.search).get('cat');
+  if (urlCat && KEY_TO_CAT[urlCat]) currentCat = urlCat;
+
+  renderUpdateTape();
+  renderNew();
+  renderPlanets();
+  renderPills();
+  renderGrid();
+  renderTools();
+  initSearch();
+  initRandom();
+  initToTop();
+});
+
+// ---------- 天空主題 ----------
+function initTheme() {
+  const saved = store.get('sunshine-theme');
+  setTheme(['day', 'night', 'dusk'].includes(saved) ? saved : 'day');
+  document.querySelectorAll('[data-theme-btn]').forEach((b) =>
+    b.addEventListener('click', () => setTheme(b.dataset.themeBtn)));
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('[data-theme-btn]').forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.themeBtn === t)));
+  store.set('sunshine-theme', t);
+}
+function drawStars() {
+  let html = '';
+  for (let i = 0; i < 40; i++) {
+    const r = 2 + (i % 3);
+    html += `<span style="left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;width:${r}px;height:${r}px"></span>`;
+  }
+  $('#stars').innerHTML = html;
+}
+
+// ---------- 主視覺 ----------
+function renderUpdateTape() {
+  if (!allGames.length) return;
+  const d = allGames[0].date;
+  const [y, m] = d.split('-');
+  $('#updateTape').textContent = `${y} 年 ${Number(m)} 月更新 ✿`;
+}
+
+function thumbHTML(g, fallbackSize) {
+  const c = CATS[g.category];
+  return `<img src="${esc(g.image)}" alt="" loading="lazy" decoding="async"
+            onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('span'),{className:'hd fallback',textContent:${esc(JSON.stringify(g.title.charAt(0)))},style:'color:${c.ink};font-size:${fallbackSize}px'}))">`;
+}
+
+function renderNew() {
+  const box = $('#new');
+  allGames.slice(0, 2).forEach((g, i) => {
+    const c = CATS[g.category];
+    const a = document.createElement('a');
+    a.className = 'polaroid';
+    a.href = g.link;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.style.transform = `rotate(${ROTS[i]}deg)`;
+    a.innerHTML = `
+      <span class="tape-strip" aria-hidden="true" style="background:${TAPES[i]}"></span>
+      <span class="pic" style="display:flex;align-items:center;justify-content:center;background:${c.bg}">${thumbHTML(g, 36)}</span>
+      <span class="cap"><b class="hw">${esc(g.title)}</b><small style="color:${c.ink}">${c.label}</small></span>
+      ${isNew(g) ? '<span class="hw sticker-new">NEW</span>' : ''}`;
+    box.appendChild(a);
+  });
+}
+
+function renderPlanets() {
+  const box = $('#galaxy');
+  Object.entries(CATS).forEach(([name, c], i) => {
+    const count = allGames.filter((g) => g.category === name).length;
+    if (!count) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'planet';
+    b.dataset.key = c.key;
+    b.setAttribute('aria-label', `看${c.label}遊戲（${count} 款）`);
+    b.style.cssText = `left:${c.x}%;top:${c.y}px;width:${c.size}px;height:${c.size}px`;
+    b.innerHTML = `
+      <span class="bob" style="animation-delay:${i * 0.9}s">
+        <span class="ball" style="background:radial-gradient(circle at 32% 28%,${c.hi} 0%,${c.base} 48%,${c.deep} 100%)">
+          <span class="hd" style="font-size:${Math.round(c.size * 0.34)}px;color:${c.ink}">${c.glyph}</span>
+        </span>
+        ${c.ring ? `<span class="ring" style="border-color:${c.ring}"></span>` : ''}
+        <span class="hw name">${c.label}</span>
+      </span>`;
+    b.addEventListener('click', () => {
+      setCat(c.key);
+      $('#games').scrollIntoView({ behavior: 'smooth' });
+    });
+    box.appendChild(b);
+  });
+}
+
+// ---------- 篩選 ----------
+function setCat(key) {
+  currentCat = key;
+  const url = new URL(location.href);
+  if (key === 'all') url.searchParams.delete('cat'); else url.searchParams.set('cat', key);
+  history.replaceState(null, '', url);
+  renderPills();
+  renderGrid();
+}
+
+function renderPills() {
+  const box = $('#pills');
+  const list = [{ key: 'all', label: '全部', bg: '#FFFFFF', ink: '#2B2540', count: allGames.length }]
+    .concat(Object.entries(CATS).map(([name, c]) => ({
+      key: c.key, label: c.label, bg: c.bg, ink: c.ink,
+      count: allGames.filter((g) => g.category === name).length
+    }))).filter((p) => p.count > 0);
+  box.innerHTML = '';
+  list.forEach((p) => {
+    const on = currentCat === p.key;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill';
+    b.setAttribute('aria-pressed', String(on));
+    b.style.background = on ? p.ink : p.bg;
+    b.style.color = p.ink;
+    b.textContent = `${p.label} ${p.count}`;
+    b.addEventListener('click', () => setCat(p.key));
+    box.appendChild(b);
+  });
+  document.querySelectorAll('.planet').forEach((pl) =>
+    pl.classList.toggle('active', pl.dataset.key === currentCat));
+}
+
+function matches(g) {
+  if (currentCat !== 'all' && g.category !== KEY_TO_CAT[currentCat]) return false;
+  if (!query) return true;
+  const text = [g.title, g.description, g.category, ...(g.tags || [])].join(' ').toLowerCase();
+  return text.includes(query);
+}
+
+function renderGrid() {
+  const grid = $('#grid');
+  const list = allGames.filter(matches);
+  $('#gameCount').textContent = list.length;
+
+  if (!list.length) {
+    grid.innerHTML = `
+      <div class="empty">
+        <p>找不到「${esc(query)}」相關的遊戲</p>
+        <p>試試看：
+          <button type="button" class="tag" data-try="注音">注音</button>
+          <button type="button" class="tag" data-try="打字">打字</button>
+          <button type="button" class="tag" data-try="英文">英文</button>
+        </p>
+        <button type="button" class="pill" style="background:#2B2540;color:#fff" id="resetAll">清除搜尋，看全部遊戲</button>
+      </div>`;
+    grid.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => setQuery(b.dataset.try)));
+    $('#resetAll').addEventListener('click', () => { setQuery(''); setCat('all'); });
+    return;
+  }
+
+  grid.innerHTML = list.map((g) => {
+    const c = CATS[g.category];
+    const tags = (g.tags || []).map((t) => `<button type="button" class="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('');
+    return `
+      <article class="card" data-link="${esc(g.link)}">
+        <div class="thumb" style="background:${c.bg}">
+          ${thumbHTML(g, 48)}
+          <span class="cat-chip" style="color:${c.ink}">${c.label}</span>
+          ${isNew(g) ? '<span class="hw tape-new">NEW</span>' : ''}
+        </div>
+        <div class="card-body">
+          <h3 class="hd">${esc(g.title)}</h3>
+          <p>${esc(g.description)}</p>
+          ${tags ? `<div class="tags">${tags}</div>` : ''}
+          <div class="card-foot">
+            <time>${esc(g.date || '')}</time>
+            <a class="play" href="${esc(g.link)}" target="_blank" rel="noopener" style="background:${c.ink}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>
+              開始玩${isExternal(g.link) ? ' ↗' : ''}
+            </a>
+          </div>
+        </div>
+      </article>`;
+  }).join('');
+
+  // 點卡片任何地方（標籤以外）都能開遊戲，平板好點
+  grid.onclick = (e) => {
+    if (e.target.closest('a, button')) return;
+    const card = e.target.closest('.card');
+    if (card) window.open(card.dataset.link, '_blank', 'noopener');
+  };
+
+  grid.querySelectorAll('[data-tag]').forEach((b) =>
+    b.addEventListener('click', () => { setQuery(b.dataset.tag); $('#searchInput').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+
+  if (glowLink) {
+    const card = grid.querySelector(`.card[data-link="${CSS.escape(glowLink)}"]`);
+    if (card) card.classList.add('glow');
+  }
+}
+
+// ---------- 搜尋 ----------
+function initSearch() {
+  const input = $('#searchInput');
+  input.addEventListener('input', () => setQuery(input.value, true));
+  $('#searchClear').addEventListener('click', () => { setQuery(''); input.focus(); });
+}
+function setQuery(v, fromInput) {
+  const input = $('#searchInput');
+  if (!fromInput) input.value = v;
+  query = v.trim().toLowerCase();
+  $('#searchClear').style.display = v ? 'block' : 'none';
+  if (query && currentCat !== 'all') { setCat('all'); return; } // 搜尋時看全部科目
+  renderGrid();
+}
+
+// ---------- 抽一個遊戲 ----------
+function initRandom() {
+  $('#randomBtn').addEventListener('click', () => {
+    if (!allGames.length) return;
+    const g = allGames[Math.floor(Math.random() * allGames.length)];
+    glowLink = g.link;
+    query = ''; $('#searchInput').value = ''; $('#searchClear').style.display = 'none';
+    setCat('all');
+    $('#pickMsg').textContent = `抽到了：「${g.title}」！往下找找發光的卡片`;
+    const card = document.querySelector(`.card[data-link="${CSS.escape(g.link)}"]`);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    clearTimeout(initRandom.t);
+    initRandom.t = setTimeout(() => {
+      glowLink = null;
+      document.querySelectorAll('.card.glow').forEach((c) => c.classList.remove('glow'));
+    }, 6000);
+  });
+}
+
+// ---------- 老師專區 ----------
+function renderTools() {
+  const rots = [-1, 1, -0.5, 1.2];
+  $('#tools').innerHTML = tools.map((t, i) => `
+    <a class="tool" href="${esc(t.link)}" target="_blank" rel="noopener" style="transform:rotate(${rots[i % rots.length]}deg)">
+      <b class="hd">${esc(t.title)}${isExternal(t.link) ? ' ↗' : ''}</b>
+      <span>${esc(t.description)}</span>
+    </a>`).join('');
+  if (!tools.length) $('#teacher').hidden = true;
+}
+
+// ---------- 回到最上面 ----------
+function initToTop() {
+  const btn = $('#toTop');
+  window.addEventListener('scroll', () => btn.classList.toggle('show', window.scrollY > 400), { passive: true });
+  btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+}
+</script>
+</body>
+</html>
