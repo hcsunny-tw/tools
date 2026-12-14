@@ -2,9 +2,9 @@
 <html lang="zh-Hant-TW" data-theme="light" data-color-theme="guild">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="7.21.1">
+  <meta name="app-version" content="7.22.0">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.21.1🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.22.0🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -1220,6 +1220,16 @@
     .seatItem.rc-skip { opacity: .4; }
     .miss-hidden-note { margin-top: 10px; font-size: 13px; font-weight: 800; color: #6d28d9; background: #f5f3ff; border: 1.5px dashed #c4b5fd; border-radius: 10px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .miss-hidden-note button { border: none; background: #7c3aed; color: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 900; cursor: pointer; font-family: inherit; }
+
+    /* 📋 多行貼上 */
+    .paste-box { margin-top: 6px; border: 2px dashed var(--tbl-border); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .paste-box textarea { width: 100%; font-size: 14px; padding: 6px; border-radius: 8px; resize: vertical; }
+    #pastePreview { display: flex; flex-direction: column; gap: 5px; }
+    .paste-row { display: flex; gap: 6px; align-items: center; }
+    .paste-row select { width: 86px !important; flex: none; padding: 4px !important; font-size: 13px !important; }
+    .paste-row input { flex: 1; min-width: 0; padding: 4px 6px !important; font-size: 13px !important; }
+    .paste-row button { border: none; background: #ef4444; color: #fff; width: 24px; height: 24px; border-radius: 50%; font-weight: 900; cursor: pointer; flex: none; }
+    .paste-row.unknown select { outline: 2px solid #f59e0b; }
 </style>
 </head>
 <body>
@@ -1650,7 +1660,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.21.1. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.22.0. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
@@ -1898,6 +1908,13 @@
           </div>
           <div style="margin-top:8px;">
               <button type="button" class="btn ghost" id="btnStageQuest" style="width:100%; justify-content:center; border-style:dashed;"><i class="bi bi-plus-circle"></i> 加入清單，再發下一件</button>
+              <button type="button" class="btn ghost" onclick="window.togglePasteBox()" style="width:100%; justify-content:center; margin-top:6px;"><i class="bi bi-clipboard-plus"></i> 📋 一次貼上多行（自動分科目）</button>
+              <div id="pasteBox" class="paste-box" style="display:none;">
+                  <textarea id="ipPasteQuests" rows="4" placeholder="把聯絡簿抄的作業整段貼上，例如：&#10;1.國句L11 2.L11形音 3.數習P82、83 4.數練P48、49 5.明考L10詞"></textarea>
+                  <button type="button" class="btn sm" id="btnParsePaste" style="width:100%; justify-content:center;"><i class="bi bi-magic"></i> 拆開並猜科目</button>
+                  <div id="pastePreview"></div>
+                  <div style="font-size:11.5px; color:var(--muted); font-weight:bold;">日期用上面選的日期；老師會依科目自動帶入（沒設定過的用上面選的老師）。</div>
+              </div>
               <div id="stagedQuestList"></div>
               <div class="daily-auto-box">
                   <div class="daily-auto-head"><span>🔁 每天自動發布（上課日）</span>
@@ -2906,6 +2923,6 @@
       </div>
   </div>
 
-  <script type="module" src="app.js?v=7.21.1"></script>
+  <script type="module" src="app.js?v=7.22.0"></script>
 </body>
 </html>

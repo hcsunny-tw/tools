@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.21.1';
+const APP_VERSION = '7.22.0';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -5166,6 +5166,101 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     qEl('ipTitle')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stageCurrentQuest(); } });
     qEl('virtualKeypad')?.addEventListener('click', () => setTimeout(updateCreateBtnLabel, 0));
     qEl('btnStageQuest')?.addEventListener('click', stageCurrentQuest);
+    // 📋 多行貼上：一次貼聯絡簿抄的整串作業（例如「1.國句L11 2.L11形音 3.數習P82、83」），自動拆成一件一件、猜科目，確認後放進暫存清單
+    const SUBJECT_ALIASES = {
+        '國語': ['國語', '國文'], '數學': ['數學'], '英語': ['英語', '英文'], '社會': ['社會'], '自然': ['自然'],
+        '健康': ['健康', '健體'], '體育': ['體育'], '音樂': ['音樂'], '美勞': ['美勞', '藝文', '美術'], '生活': ['生活'],
+        '本土語': ['本土語', '閩南語', '台語', '臺語', '客語'], '聯絡簿': ['聯絡簿'],
+    };
+    const SUBJECT_HEAD = { '國': '國語', '數': '數學', '英': '英語', '社': '社會', '自': '自然', '健': '健康', '體': '體育', '音': '音樂', '美': '美勞' };
+    const SUBJECT_HINTS = [
+        ['國語', /形音|圈詞|生字|造句|詞語|語詞|成語|注音|作文|日記|閱讀|讀本|甲本|乙本|習寫|寫字|句子|課文|詞|句/],
+        ['數學', /算|乘法|除法|加法|減法|應用題|數/],
+        ['英語', /單字|字母|phonics|word|ABC/i],
+    ];
+    function splitPastedQuests(text) {
+        const out = [];
+        String(text || '').replace(/\r/g, '').split('\n').forEach(line => {
+            line = line.replace(/[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮]/g, ' 1. ').replace(/　/g, ' ');
+            line.split(/(?:^|\s+)\d{1,2}\s*[\.．、)）]\s*|(?:^|\s+)[•‧・\-–*]\s+/).forEach(part => {
+                const t = part.trim().replace(/^[，,；;。]+|[，,；;。]+$/g, '').trim();
+                if (t) out.push(t);
+            });
+        });
+        return out;
+    }
+    function guessQuestSubject(title) {
+        const keys = Object.keys(data.questSettings || {});
+        const toKey = std => {   // 標準科目名 → 老師自己的科目名（例如老師用「英文」）
+            const names = SUBJECT_ALIASES[std] || [std];
+            return keys.find(k => names.includes(k)) || keys.find(k => names.some(n => k.includes(n))) || std;
+        };
+        // ① 老師的常用任務名稱（例如「國語習作」）
+        for (const k of keys) if ((data.questSettings[k] || []).some(task => task && title.includes(task))) return k;
+        // ② 直接寫了科目名
+        for (const [std, names] of Object.entries(SUBJECT_ALIASES)) if (names.some(n => title.includes(n))) return toKey(std);
+        for (const k of keys) if (title.includes(k)) return k;
+        // ③ 縮寫開頭：國句、數習、英單…（「明考」「考」「訂」這類字先拿掉再看）
+        const head = title.replace(/^(明天|明日|明|今天|今)?(考|小考|訂正|訂|複習|預習|背)?\s*/, '').charAt(0);
+        if (SUBJECT_HEAD[head]) return toKey(SUBJECT_HEAD[head]);
+        // ④ 關鍵字：形音、圈詞、詞 → 國語…
+        for (const [std, re] of SUBJECT_HINTS) if (re.test(title)) return toKey(std);
+        return '';
+    }
+    window.__guessQuestSubject = guessQuestSubject;
+    window.__splitPastedQuests = splitPastedQuests;
+    let pastePreview = [];
+    function renderPastePreview() {
+        const box = qEl('pastePreview');
+        if (!box) return;
+        if (!pastePreview.length) { box.innerHTML = ''; return; }
+        const subs = [...new Set(['', ...Object.keys(data.questSettings || {}), ...pastePreview.map(p => p.sub).filter(Boolean)])];
+        box.innerHTML = pastePreview.map((p, i) => `<div class="paste-row ${p.sub ? '' : 'unknown'}">
+                <select data-pi="${i}" data-pf="sub">${subs.map(s => `<option value="${escapeHtml(s)}" ${s === p.sub ? 'selected' : ''}>${s ? escapeHtml(s) : '一般'}</option>`).join('')}</select>
+                <input data-pi="${i}" data-pf="title" value="${escapeHtml(p.title)}">
+                <button type="button" data-pdel="${i}" title="不要這行">✕</button>
+            </div>`).join('') +
+            `<button type="button" class="btn" id="btnPasteToStage" style="width:100%; justify-content:center; margin-top:6px;"><i class="bi bi-list-check"></i> 這 ${pastePreview.length} 件全部加入清單</button>`;
+    }
+    window.togglePasteBox = function() {
+        const w = qEl('pasteBox'); if (!w) return;
+        const show = w.style.display === 'none';
+        w.style.display = show ? 'block' : 'none';
+        if (show) setTimeout(() => qEl('ipPasteQuests')?.focus(), 50);
+    };
+    qEl('btnParsePaste')?.addEventListener('click', () => {
+        const items = splitPastedQuests(qEl('ipPasteQuests').value);
+        if (!items.length) { showToast('⚠️ 先把作業貼在框框裡'); return; }
+        pastePreview = items.map(title => ({ title, sub: guessQuestSubject(title) }));
+        renderPastePreview();
+        const unknown = pastePreview.filter(p => !p.sub).length;
+        showToast(`📋 拆成 ${items.length} 件${unknown ? `，有 ${unknown} 件猜不出科目（先放「一般」，可以自己改）` : '，科目都猜好了'}`);
+    });
+    qEl('pastePreview')?.addEventListener('change', e => {
+        const el = e.target.closest('[data-pi]'); if (!el) return;
+        const p = pastePreview[+el.dataset.pi]; if (!p) return;
+        p[el.dataset.pf] = el.value.trim ? el.value.trim() : el.value;
+        if (el.dataset.pf === 'sub') el.closest('.paste-row').classList.toggle('unknown', !el.value);
+    });
+    qEl('pastePreview')?.addEventListener('click', e => {
+        const del = e.target.closest('[data-pdel]');
+        if (del) { pastePreview.splice(+del.dataset.pdel, 1); renderPastePreview(); return; }
+        if (!e.target.closest('#btnPasteToStage')) return;
+        const d = qEl('ipDate').value;
+        let formT = qEl('ipTeacherSelect').value;
+        if (formT === 'custom') formT = qEl('ipTeacherCustom').value.trim();
+        if (!d) { showToast('⚠️ 請先選日期'); return; }
+        const map = getSubjectTeachers();
+        const items = pastePreview.filter(p => p.title).map(p => ({ t: (p.sub && map[p.sub]) || formT || (data.teachers[0] || '導師'), title: p.title, sub: p.sub, d, assigned: [] }));
+        items.forEach(it => { rememberQuestHabits(it); stagedQuests.push(it); });
+        pastePreview = []; renderPastePreview();
+        qEl('ipPasteQuests').value = '';
+        qEl('pasteBox').style.display = 'none';
+        renderStagedQuests();
+        showToast(`✅ 已加入 ${items.length} 件到清單，檢查一下再按「全部發布」`);
+    });
+
+
     qEl('btnQuestToday')?.addEventListener('click', () => { qEl('ipDate').value = getDefaultQuestDate(); qEl('ipDate').dispatchEvent(new Event('change')); });
 
     // 手動換導師時，記住「這個科目固定由誰發布」
