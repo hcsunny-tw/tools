@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.22.0';
+const APP_VERSION = '7.22.1';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
