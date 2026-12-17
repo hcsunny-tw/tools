@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.23.0';
+const APP_VERSION = '7.23.1';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -6436,6 +6436,7 @@ document.getElementById('btnTimerStart').addEventListener('click', (e) => {
         if (alpha && alpha.dataset.n != total && alpha.dataset.rolling !== '1') { alpha.dataset.n = total; alpha.innerHTML = Array.from({ length: total }, (_, i) => `<div class="dice-face ${i >= mdState.upper ? 'lower' : ''}">?</div>`).join(''); }
         const zy = document.getElementById('zhuyinDiceResult');
         if (zy && zy.dataset.n != mdState.zcount && zy.dataset.rolling !== '1') { zy.dataset.n = mdState.zcount; zy.innerHTML = Array.from({ length: mdState.zcount }, () => '<div class="dice-face">?</div>').join(''); }
+        requestAnimationFrame(() => { fitMultiDice(alpha); fitMultiDice(zy); });
     };
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-md]');
@@ -6453,12 +6454,26 @@ document.getElementById('btnTimerStart').addEventListener('click', (e) => {
             mdSave(); window.renderMultiDiceUI();
         }
     });
+    // 📐 骰子尺寸：取「(寬 − 間距) ÷ 顆數」和「高」比較小的那個，視窗怎麼拉都剛好塞得下
+    function fitMultiDice(box) {
+        if (!box || !box.offsetParent) return;
+        const n = Math.max(1, box.children.length);
+        const W = box.clientWidth, H = box.clientHeight;
+        const face = Math.max(36, Math.floor(Math.min((W - 4) / (n + (n - 1) * 0.09), H - 8, 420)));
+        box.style.setProperty('--face', face + 'px');
+    }
+    window.fitMultiDice = fitMultiDice;
+    if (window.ResizeObserver) {
+        const ro = new ResizeObserver(entries => entries.forEach(en => fitMultiDice(en.target)));
+        document.querySelectorAll('.multi-dice').forEach(el => ro.observe(el));
+    }
     // faces: [{ gen: () => 字, cls: '樣式' }]
     function rollMultiDice(boxId, faces) {
         const box = document.getElementById(boxId);
         if (!box || box.dataset.rolling === '1' || !faces.length) return;
         box.dataset.rolling = '1'; box.dataset.n = faces.length;
         box.innerHTML = faces.map(f => `<div class="dice-face rolling ${f.cls || ''}"></div>`).join('');
+        fitMultiDice(box);
         const els = [...box.children];
         resumeAudio();
         let count = 0;

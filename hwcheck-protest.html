@@ -2,9 +2,9 @@
 <html lang="zh-Hant-TW" data-theme="light" data-color-theme="guild">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="7.23.0">
+  <meta name="app-version" content="7.23.1">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.23.0🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.23.1🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -1232,22 +1232,27 @@
     .paste-row.unknown select { outline: 2px solid #f59e0b; }
 
     /* 🎲 多顆骰子（英文骰、注音骰） */
-    .multi-dice { display: flex; gap: 2.5cqi; justify-content: center; align-items: stretch; margin: 1cqi 0; min-height: 34cqi; }
-    .multi-dice .dice-face { flex: 1; max-width: 40cqi; aspect-ratio: 1; display: grid; place-items: center; background: #fff; border: 1cqi solid var(--primary); border-radius: 4cqi; color: var(--danger); font-weight: 900; line-height: 1; box-shadow: 0 1.2cqi 0 rgba(0,0,0,.12), inset 0 0 10px rgba(0,0,0,.06); font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; }
-    .multi-dice[data-n="1"] .dice-face { font-size: 26cqi; }
-    .multi-dice[data-n="2"] .dice-face { font-size: 20cqi; }
-    .multi-dice[data-n="3"] .dice-face { font-size: 15cqi; }
-    .multi-dice[data-n="4"] .dice-face { font-size: 12cqi; }
+    /* 骰子大小由程式依「骰子區的寬和高」算出（--face），拉大縮小視窗都不會跑版 */
+    .multi-dice { --face: 90px; flex: 1 1 auto; min-height: 70px; display: flex; gap: calc(var(--face) * 0.09); justify-content: center; align-items: center; margin: 0; overflow: hidden; }
+    .multi-dice .dice-face { flex: none; width: var(--face); height: var(--face); display: grid; place-items: center; background: #fff; border: max(3px, calc(var(--face) * 0.04)) solid var(--primary); border-radius: calc(var(--face) * 0.14); color: var(--danger); font-weight: 900; line-height: 1; font-size: calc(var(--face) * 0.62); box-shadow: 0 calc(var(--face) * 0.04) 0 rgba(0,0,0,.12), inset 0 0 10px rgba(0,0,0,.06); font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; }
     .multi-dice .dice-face.lower { font-family: "Comic Sans MS", "Arial Rounded MT Bold", "Noto Sans TC", sans-serif; }
     .multi-dice .dice-face.rolling { animation: shakeBlur 0.1s infinite alternate; color: var(--muted); }
     .dice-face.zc-initial { border-color: #3b82f6; color: #1d4ed8; }
     .dice-face.zc-medial { border-color: #22c55e; color: #15803d; }
     .dice-face.zc-final { border-color: #f59e0b; color: #b45309; }
     .dice-face.zc-tone { border-color: #a855f7; color: #7e22ce; }
-    .multi-dice[data-n="1"] .dice-face.zc-tone:not(.rolling) { font-size: 42cqi; }
-    .multi-dice[data-n="2"] .dice-face.zc-tone:not(.rolling) { font-size: 32cqi; }
-    .multi-dice[data-n="3"] .dice-face.zc-tone:not(.rolling) { font-size: 25cqi; }
-    .multi-dice[data-n="4"] .dice-face.zc-tone:not(.rolling) { font-size: 20cqi; }
+    .dice-face.zc-tone:not(.rolling) { font-size: calc(var(--face) * 1.0) !important; }
+    /* 骰子視窗：按鈕和文字有上限，拉很寬時不會把骰子擠掉 */
+    #panelAlphaDice .tool-body, #panelZhuyinDice .tool-body { padding: clamp(10px, 3cqi, 18px); gap: clamp(8px, 2cqi, 14px); overflow: hidden; }
+    #panelAlphaDice .tool-header, #panelZhuyinDice .tool-header { font-size: clamp(16px, 5cqi, 24px); padding: clamp(6px, 2cqi, 12px) clamp(12px, 4cqi, 20px); }
+    #panelAlphaDice .tool-close, #panelZhuyinDice .tool-close { font-size: clamp(20px, 6cqi, 30px) !important; width: auto !important; height: auto !important; line-height: 1; }
+    #panelAlphaDice .tool-btn, #panelZhuyinDice .tool-btn { font-size: clamp(15px, 4.5cqi, 22px); padding: clamp(8px, 2cqi, 12px) 16px; }
+    #panelAlphaDice .md-step, #panelZhuyinDice .md-step { font-size: clamp(14px, 4.2cqi, 20px); }
+    #panelAlphaDice .md-step button, #panelZhuyinDice .md-step button { width: clamp(28px, 8cqi, 40px); height: clamp(28px, 8cqi, 40px); font-size: clamp(16px, 5cqi, 24px); }
+    #panelAlphaDice .md-step b, #panelZhuyinDice .md-step b { font-size: clamp(18px, 5.5cqi, 26px); }
+    #panelAlphaDice .md-hint { font-size: clamp(11px, 3.4cqi, 15px); }
+    #panelZhuyinDice .md-cats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+    #panelZhuyinDice .md-cats button { font-size: clamp(13px, 3.8cqi, 18px); padding: clamp(5px, 1.6cqi, 9px); }
     .md-ctrl { display: flex; gap: 3cqi; justify-content: center; flex-wrap: wrap; }
     .md-step { display: flex; align-items: center; gap: 1.6cqi; font-weight: 900; font-size: 4.2cqi; }
     .md-step button { width: 8cqi; height: 8cqi; border-radius: 50%; border: 2px solid var(--primary); background: #fff; color: var(--primary); font-weight: 900; font-size: 5cqi; line-height: 1; cursor: pointer; padding: 0; }
@@ -1690,7 +1695,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.23.0. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.23.1. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
@@ -2976,6 +2981,6 @@
       </div>
   </div>
 
-  <script type="module" src="app.js?v=7.23.0"></script>
+  <script type="module" src="app.js?v=7.23.1"></script>
 </body>
 </html>
