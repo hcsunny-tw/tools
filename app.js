@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.22.1';
+const APP_VERSION = '7.23.0';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -5670,7 +5670,8 @@ document.getElementById('btnImportJSONTrigger').addEventListener('click', () => 
     document.getElementById('btnOpenHgTimer').onclick = () => { openTool('panelHgTimer'); if(window.updateHgVisuals) window.updateHgVisuals('none'); };
     document.getElementById('btnOpenStopwatch').onclick = () => openTool('panelStopwatch');
     document.getElementById('btnOpenNumDice').onclick = () => openTool('panelNumDice');
-    document.getElementById('btnOpenAlphaDice').onclick = () => openTool('panelAlphaDice');
+    document.getElementById('btnOpenAlphaDice').onclick = () => { openTool('panelAlphaDice'); window.renderMultiDiceUI && window.renderMultiDiceUI(); };
+    document.getElementById('btnOpenZhuyinDice').onclick = () => { openTool('panelZhuyinDice'); window.renderMultiDiceUI && window.renderMultiDiceUI(); };
     document.getElementById('btnOpenDraw').onclick = () => { openTool('panelDraw'); renderWheel(); renderDrawStatus(); };
     document.getElementById('btnOpenDecibel').onclick = () => openTool('panelDecibel');
     document.getElementById('btnOpenBGM').onclick = () => { openTool('panelBGM'); if (window.renderBgmCustom) window.renderBgmCustom(); };
@@ -6408,8 +6409,82 @@ document.getElementById('btnTimerStart').addEventListener('click', (e) => {
         if (min > max) [min, max] = [max, min];          // 範圍填反也能用
         rollDiceBox('numDiceResult', () => Math.floor(Math.random() * (max - min + 1)) + min);
     });
+    // 🎲 英文骰（可選幾顆大寫、幾顆小寫）、注音骰（可選幾顆、要哪幾類），一次最多 4 顆，可以重複
+    const ZHUYIN_SETS = {
+        initial: 'ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙ'.split(''),
+        medial: 'ㄧㄨㄩ'.split(''),
+        final: 'ㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ'.split(''),
+        tone: ['ˉ', 'ˊ', 'ˇ', 'ˋ', '˙'],
+    };
+    const MD_MAX = 4;
+    const mdLoad = () => { try { return JSON.parse(localStorage.getItem('guild_multi_dice') || '{}') || {}; } catch (e) { return {}; } };
+    const mdState = Object.assign({ upper: 1, lower: 0, zcount: 1, cats: ['initial', 'medial', 'final', 'tone'] }, mdLoad());
+    const mdSave = () => { try { localStorage.setItem('guild_multi_dice', JSON.stringify(mdState)); } catch (e) {} };
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    window.renderMultiDiceUI = function() {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+        set('alphaUpperN', mdState.upper); set('alphaLowerN', mdState.lower); set('zhuyinCountN', mdState.zcount);
+        const total = mdState.upper + mdState.lower;
+        document.querySelectorAll('[data-md]').forEach(b => {
+            const d = +b.dataset.d, k = b.dataset.k;
+            if (b.dataset.md === 'alpha') b.disabled = d > 0 ? total >= MD_MAX : (mdState[k] <= 0 || total <= 1);
+            else b.disabled = d > 0 ? mdState.zcount >= MD_MAX : mdState.zcount <= 1;
+        });
+        document.querySelectorAll('#zhuyinCats [data-cat]').forEach(b => b.classList.toggle('on', mdState.cats.includes(b.dataset.cat)));
+        // 還沒擲過的時候顯示空白骰子
+        const alpha = document.getElementById('alphaDiceResult');
+        if (alpha && alpha.dataset.n != total && alpha.dataset.rolling !== '1') { alpha.dataset.n = total; alpha.innerHTML = Array.from({ length: total }, (_, i) => `<div class="dice-face ${i >= mdState.upper ? 'lower' : ''}">?</div>`).join(''); }
+        const zy = document.getElementById('zhuyinDiceResult');
+        if (zy && zy.dataset.n != mdState.zcount && zy.dataset.rolling !== '1') { zy.dataset.n = mdState.zcount; zy.innerHTML = Array.from({ length: mdState.zcount }, () => '<div class="dice-face">?</div>').join(''); }
+    };
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-md]');
+        if (b && !b.disabled) {
+            const d = +b.dataset.d;
+            if (b.dataset.md === 'alpha') mdState[b.dataset.k] = Math.max(0, Math.min(MD_MAX, mdState[b.dataset.k] + d));
+            else mdState.zcount = Math.max(1, Math.min(MD_MAX, mdState.zcount + d));
+            mdSave(); window.renderMultiDiceUI(); return;
+        }
+        const c = e.target.closest('#zhuyinCats [data-cat]');
+        if (c) {
+            const k = c.dataset.cat, on = mdState.cats.includes(k);
+            if (on && mdState.cats.length === 1) { showToast('至少要留一類注音喔'); return; }
+            mdState.cats = on ? mdState.cats.filter(x => x !== k) : [...mdState.cats, k];
+            mdSave(); window.renderMultiDiceUI();
+        }
+    });
+    // faces: [{ gen: () => 字, cls: '樣式' }]
+    function rollMultiDice(boxId, faces) {
+        const box = document.getElementById(boxId);
+        if (!box || box.dataset.rolling === '1' || !faces.length) return;
+        box.dataset.rolling = '1'; box.dataset.n = faces.length;
+        box.innerHTML = faces.map(f => `<div class="dice-face rolling ${f.cls || ''}"></div>`).join('');
+        const els = [...box.children];
+        resumeAudio();
+        let count = 0;
+        const intv = setInterval(() => {
+            els.forEach((el, i) => { if (count < 12 + i * 3) el.innerText = faces[i].gen(); else if (el.classList.contains('rolling')) { el.classList.remove('rolling'); el.innerText = faces[i].gen(); } });
+            playTickSound(); count++;
+            if (count > 12 + (faces.length - 1) * 3) {
+                clearInterval(intv); els.forEach((el, i) => { if (el.classList.contains('rolling')) { el.classList.remove('rolling'); el.innerText = faces[i].gen(); } });
+                box.dataset.rolling = ''; playSuccessSound();
+            }
+        }, 55);
+    }
     document.getElementById('btnRollAlphaDice').addEventListener('click', () => {
-        rollDiceBox('alphaDiceResult', () => String.fromCharCode(65 + Math.floor(Math.random() * 26)));
+        const up = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+        const lo = () => String.fromCharCode(97 + Math.floor(Math.random() * 26));
+        const faces = [...Array(mdState.upper).fill({ gen: up }), ...Array(mdState.lower).fill({ gen: lo, cls: 'lower' })];
+        rollMultiDice('alphaDiceResult', faces.length ? faces : [{ gen: up }]);
+    });
+    document.getElementById('btnRollZhuyinDice').addEventListener('click', () => {
+        // 每一顆先隨機挑一類（依符號數量加權），骰面顏色跟著類別
+        const pool = mdState.cats.flatMap(k => ZHUYIN_SETS[k].map(ch => ({ ch, k })));
+        const faces = Array.from({ length: mdState.zcount }, () => {
+            const target = pick(pool);
+            return { gen: () => pick(pool.filter(p => p.k === target.k)).ch, cls: `zc-${target.k}` };
+        });
+        rollMultiDice('zhuyinDiceResult', faces);
     });
 
     // ============================================================
