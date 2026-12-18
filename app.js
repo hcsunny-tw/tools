@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.23.1';
+const APP_VERSION = '7.24.0';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -59,16 +59,18 @@ function schoolDaysBetween(from, to) {
 // 發布委託的預設日期：平日是今天；週六、週日自動跳到下週一
 function getDefaultQuestDate() { return nextSchoolDayFrom(getTaipeiDateString()); }
     
-    function showToast(msg, actText, actCb) {
-        const c = document.getElementById('toastContainer'); 
+    // actText 可以是一個按鈕文字（搭配 actCb），或是 [[文字, 動作], ...] 多顆按鈕；opts.ms 可調整停留時間
+    function showToast(msg, actText, actCb, opts = {}) {
+        const c = document.getElementById('toastContainer'); if (!c) return;
         const t = document.createElement('div'); t.className = 'toast-msg';
-        t.innerHTML = `<span>${escapeHtml(msg)}</span>` + (actText ? `<button class="btn sm" style="background:#fff;color:#333;border:none;flex-shrink:0;">${escapeHtml(actText)}</button>` : ''); 
+        const acts = Array.isArray(actText) ? actText : (actText ? [[actText, actCb]] : []);
+        t.innerHTML = `<span>${escapeHtml(msg)}</span>` + acts.map(([label]) => `<button class="btn sm" style="background:#fff;color:#333;border:none;flex-shrink:0;">${escapeHtml(label)}</button>`).join('');
         c.appendChild(t); 
-        if(actText && actCb) { t.querySelector('button').onclick = ()=>{ actCb(); t.remove(); }; }
+        t.querySelectorAll('button').forEach((b, k) => { const cb = acts[k] && acts[k][1]; if (cb) b.onclick = (ev) => { cb(ev); t.remove(); }; });
         setTimeout(()=> {
             t.style.animation = 'slideInRight 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) reverse';
             setTimeout(()=>t.remove(), 300);
-        }, 4000);
+        }, opts.ms || 4000);
     }
 
     let audioCtx = null;
@@ -2759,7 +2761,7 @@ function getRankHtml(exp) {
         document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
         document.getElementById('darkModeToggle').checked = isDark;
 
-        switchView('view-home');
+        switchView(window.innerWidth <= 600 ? 'view-dashboard' : 'view-home');   // 📱 手機直接進委託看板登記
         loadDataFromFirebase();
     }
 
@@ -3040,6 +3042,7 @@ function getRankHtml(exp) {
             }
 
             window.checkAllClearAndCheer(a); // ⭐ 檢查是否達成全員繳交
+            if ((newStatus === 3 || newStatus === 2) && newStatus !== oldStatus) window.remindSameBookRedo && window.remindSameBookRedo(a, sidx);
         }
     }
     window.updateStatus = updateStatus;
@@ -3123,10 +3126,12 @@ function getRankHtml(exp) {
             currentAssignmentId = assignments[0].id;
         }
         if(currentAssignmentId) renderDashboardDetail(currentAssignmentId);
+        if (window.innerWidth <= 600) list.querySelector('.side-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
     window.openQuickDebtMenu = function(e, sidx, oldDebtsString) {
-        e.stopPropagation();
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (!e || e.clientX == null) e = { clientX: Math.round(window.innerWidth / 2 - 120), clientY: Math.round(window.innerHeight / 2 - 80) };
         
         let oldDebts = [];
         try { oldDebts = JSON.parse(decodeURIComponent(oldDebtsString)); } catch(err) {}
@@ -3152,12 +3157,14 @@ function getRankHtml(exp) {
             </div>
         `;
         
+        // 📖 同一本、還沒訂正的排最上面
+        oldDebts.sort((x, y) => (y.sb ? 1 : 0) - (x.sb ? 1 : 0));
         oldDebts.forEach(debt => {
-            const item = document.createElement('div'); item.className = 'quick-debt-item';
+            const item = document.createElement('div'); item.className = 'quick-debt-item' + (debt.sb ? ' same-book' : '');
             const stLbl = debt.st === 2 ? '<span style="color:#c62828; font-size:11px;">(再訂正)</span>' : '<span style="color:#888; font-size:11px;">(未交)</span>';
             
             item.innerHTML = `
-                <div style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:bold;" title="${escapeHtml(debt.title)}">${escapeHtml(debt.title)} ${stLbl}</div>
+                <div style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:bold;" title="${escapeHtml(debt.title)}">${debt.sb ? '<span class="qd-sb-tag">📖 同本未訂正</span>' : ''}${escapeHtml(debt.title)} ${stLbl}</div>
                 <button class="btn sm" style="padding: 2px 8px; border-radius: 4px; font-size: 12px; background: var(--primary); color: #fff;"><i class="bi bi-check-lg"></i> 完成</button>
             `;
             
@@ -3234,6 +3241,9 @@ function getRankHtml(exp) {
             const st = a.statuses[i] || 0; 
             const div = document.createElement('div'); div.className = `seatItem ${!isAssigned ? 'not-assigned' : ''}`;
             if (rcOn && isAssigned) div.className += st === 0 ? (rcNow.missing.has(i) ? ' rc-missing' : ' rc-will-yellow') : ' rc-skip';
+            if (isHomeOnlyUnfinished && isAssigned && (st === 1 || st === 3)) div.className += ' dimmed-done';   // 只看未完成
+            const sbRedos = isAssigned ? getSameBookRedos(a, i, false) : [];
+            if (sbRedos.length) div.className += ' same-book-redo';
             
             let oldDebts = [];
             if(isAssigned) {
@@ -3242,18 +3252,19 @@ function getRankHtml(exp) {
                         const otherIndices = otherA.assignedIndices || 'all';
                         if (otherIndices === 'all' || otherIndices.includes(i)) {
                             const otherSt = (otherA.statuses || [])[i] || 0;
-                            if (otherSt === 0 || otherSt === 2) oldDebts.push({ id: otherA.id, title: otherA.title, st: otherSt });
+                            if (otherSt === 0 || otherSt === 2) oldDebts.push({ id: otherA.id, title: otherA.title, st: otherSt, ...(sbRedos.some(r => r.id === otherA.id) ? { sb: 1 } : {}) });
                         }
                     }
                 });
             }
 
-            let badgeHtml = oldDebts.length > 0 ? `<div class="debt-badge" title="有 ${oldDebts.length} 項未完成的舊任務" onclick="window.openQuickDebtMenu(event, ${i}, '${encodeURIComponent(JSON.stringify(oldDebts))}')">${oldDebts.length}</div>` : '';
+            let badgeHtml = (oldDebts.length > 0 && !isSelfCheckinLock) ? `<div class="debt-badge" title="有 ${oldDebts.length} 項未完成的舊任務" onclick="window.openQuickDebtMenu(event, ${i}, '${encodeURIComponent(JSON.stringify(oldDebts))}')">${oldDebts.length}</div>` : '';
+            if (sbRedos.length) badgeHtml += `<span class="sb-tag" title="同一本還有 ${sbRedos.length} 份沒訂正">📖</span>`;
 
             div.innerHTML = `
                 <div style="position: relative; flex-shrink: 0;">
                     ${badgeHtml}
-                    <div class="seat s${st}" onclick="${rcOn ? `window.toggleReverseMissing(${id}, ${i})` : `window.toggleStatus(${id}, ${i})`}">${s.no}</div>
+                    <div class="seat s${st}" onclick="${rcOn ? `window.toggleReverseMissing(${id}, ${i})` : `window.handleDashSeatClick(${id}, ${i})`}">${s.no}</div>
                 </div>
                 <div class="seatName">
                     <span style="display:inline-flex; align-items:center; gap:3px;">${escapeHtml(s.name)}${(() => {
@@ -8266,6 +8277,64 @@ window.syncHideUnrevealedUI = function() {
     }
 };
 
+// 📖 同一本判斷（參考學生端 student.html 的 BOOK_KEYWORDS／extractTaskCategory）
+//    數練、數習、國習、甲本、聯絡簿…；抓不到本子名稱時不算同一本（避免誤判）
+const BOOK_KEYWORDS = ["數習", "數練", "數作", "國習", "國作", "甲本", "乙本", "聯絡簿", "聽寫", "生字", "圈詞", "造詞", "學習單", "作文本", "閱讀", "英文", "社習", "社作", "自習", "自作", "考卷", "數卷", "國卷"];
+function extractBook(a) {
+    const title = String((a && a.title) || '').trim();
+    for (const kw of BOOK_KEYWORDS) if (title.includes(kw)) return kw;
+    const noDate = title.replace(/^\d{1,2}[\/\-]\d{1,2}\s*/, '');
+    const m = noDate.match(/^[\u4e00-\u9fa5]+/);
+    if (m && !["完成", "寫", "訂正", "背", "帶", "交", "明考", "考"].includes(m[0])) return m[0].substring(0, 3);
+    return null;
+}
+function isSameBook(a, b) { const x = extractBook(a); return !!x && x === extractBook(b); }
+// 這位學生在「其他未封存、同一本」的作業裡，還在需訂正（橙燈）的；onlyEarlier＝只看比這份早（或同天）的
+function getSameBookRedos(a, sidx, onlyEarlier) {
+    if (!a) return [];
+    return (data.assignments || []).filter(o => {
+        if (o.id === a.id || o.archived) return false;
+        const idx = o.assignedIndices || 'all';
+        if (!(idx === 'all' || idx.includes(sidx))) return false;
+        if (((o.statuses || [])[sidx] || 0) !== 2) return false;
+        if (onlyEarlier && (o.date || '') > (a.date || '')) return false;
+        return isSameBook(a, o);
+    }).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+}
+window.getSameBookRedos = getSameBookRedos;
+window.__extractBook = extractBook;
+// 批改到「討伐成功」或「再挑戰」時：同本前期還沒訂正 → 右下角不打斷的提醒
+let sameBookQuiet = false;
+window.remindSameBookRedo = function(a, sidx) {
+    if (sameBookQuiet) return;
+    const list = getSameBookRedos(a, sidx, true);
+    if (!list.length) return;
+    const no = data.roster[sidx] ? data.roster[sidx].no : sidx + 1;
+    const passOne = (o) => { sameBookQuiet = true; try { window.updateStatus(o.id, sidx, 3); } finally { sameBookQuiet = false; } };
+    setTimeout(() => {
+        if (list.length === 1) {
+            showToast(`📖 ${no}號 還有「${list[0].title}」未訂正`, [['順便過關', () => passOne(list[0])]], null, { ms: 6500 });
+        } else {
+            const debts = list.map(o => ({ id: o.id, title: o.title, st: 2, sb: 1 }));
+            showToast(`📖 ${no}號 還有 ${list.length} 份同本作業未訂正`, [
+                ['看舊帳', () => window.openQuickDebtMenu(null, sidx, encodeURIComponent(JSON.stringify(debts)))],
+                ['最舊的順便過關', () => passOne(list[0])],
+            ], null, { ms: 7000 });
+        }
+    }, 350);
+};
+// 委託看板點座號：自助鎖開啟時只准 灰↔黃
+window.handleDashSeatClick = function(aid, sidx) {
+    const a = data.assignments.find(x => x.id == aid);
+    if (!a) return;
+    if (!isSelfCheckinLock) { window.toggleStatus(aid, sidx); return; }
+    const cur = (a.statuses || [])[sidx] || 0;
+    if (cur === 0) window.updateStatus(aid, sidx, 1);
+    else if (cur === 1) window.updateStatus(aid, sidx, 0);
+    else if (cur === 2) showToast('📝 「待訂正」作業請交給老師檢查後，由老師切換為綠燈喔！');
+    else showToast('✅ 此作業已經討伐成功（綠燈）囉！');
+};
+
 function isTodayRedoCrownExempt(a, st) {
     if (st !== 2 || !a || !a.date) return false;
     const today = getTaipeiDateString();
@@ -8834,9 +8903,10 @@ window.toggleSelfCheckinLock = function() {
     if (btn) {
         btn.classList.toggle('student-lock-on', isSelfCheckinLock);
         btn.innerHTML = isSelfCheckinLock
-            ? '<i class="bi bi-lock-fill"></i> 🙋‍♂️ 學生自助繳交模式 (只准灰↔黃，防誤觸綠燈)'
-            : '<i class="bi bi-person-vcard"></i> 👑 導師批改模式 (點我切換學生自助鎖)';
+            ? '<i class="bi bi-lock-fill"></i> 🙋‍♂️ 學生自助鎖（只准灰↔黃）'
+            : '<i class="bi bi-person-vcard"></i> 👑 導師批改模式';
     }
+    window.renderAll();
     showToast(isSelfCheckinLock
         ? '🔒 已開啟【學生自助繳交鎖】：點擊座號只會在「未交(灰) ↔ 已回報(黃)」間切換，防止學生誤點成綠燈！'
         : '👑 已切換回【導師完整批改模式】：可自由循環 灰→黃→橘→綠 四種狀態！');
@@ -8851,133 +8921,44 @@ window.toggleHomeOnlyUnfinished = function() {
             ? '<i class="bi bi-funnel-fill"></i> 顯示全部座號'
             : '<i class="bi bi-funnel-fill"></i> 只看未完成';
     }
-    renderHomeView();
+    window.renderAll();
 };
 
 function renderHomeView() {
-    syncMeadowActors();
-    window.startMeadowLoop();
-
-    const pillsCon = document.getElementById('homeQuestPills');
-    const gridCon = document.getElementById('homeSeatGrid');
-    const subBar = document.getElementById('homeQuestSubBar');
-    const groupBtnsCon = document.getElementById('homeGroupQuickBtns');
-    const progText = document.getElementById('homeQuestProgressText');
-    if (!pillsCon || !gridCon) return;
-
-    const activeAssigns = (data.assignments || []).filter(a => !a.archived).sort((a, b) => a.date < b.date ? 1 : -1);
-
-    if (activeAssigns.length === 0) {
-        pillsCon.innerHTML = '';
-        if (subBar) subBar.style.display = 'none';
-        gridCon.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:32px; color:var(--muted); font-weight:bold;">
-            📜 目前尚無進行中的委託，請點擊右上角「發布新委託」開始今日任務！
-        </div>`;
-        return;
+    // 總覽首頁：只剩萌寵草地＋實用小工具（登記搬到委託看板）
+    if (reverseCount && window.__clearReverseCount) window.__clearReverseCount();
+    if (document.getElementById('meadowStage')) {
+        syncMeadowActors();
+        window.startMeadowLoop();
     }
-
-    if (subBar) subBar.style.display = 'flex';
-    if (!currentAssignmentId || !activeAssigns.some(a => a.id == currentAssignmentId)) {
-        currentAssignmentId = activeAssigns[0].id;
-    }
-
-    const currentA = activeAssigns.find(a => a.id == currentAssignmentId) || activeAssigns[0];
-    if (reverseCount && reverseCount.aid != currentA.id) reverseCount = null;   // 換了作業就取消反向清點
-    renderReverseCountBar(currentA);
-    const rcBtn = document.getElementById('btnReverseCount');
-    if (rcBtn) rcBtn.classList.toggle('on', !!reverseCount);
-
-    pillsCon.innerHTML = activeAssigns.map(a => {
-        const indices = a.assignedIndices || 'all';
-        let missing = 0;
-        let done = 0;
-        let total = 0;
-        data.roster.forEach((_, i) => {
-            if (indices === 'all' || indices.includes(i)) {
-                total++;
-                const st = (a.statuses || [])[i] || 0;
-                if (st === 0) missing++;
-                if (st === 3) done++;
-            }
+    buildHomeTools();
+}
+// 🧰 把右下角百寶箱的分類與按鈕攤開到首頁；按了就觸發原本那顆按鈕（小工具邏輯完全沿用）
+function buildHomeTools() {
+    const grid = document.getElementById('homeToolsGrid');
+    const menu = document.getElementById('toolboxMenu');
+    if (!grid || !menu || grid.dataset.built === '1') return;
+    const groups = [];
+    let cur = null;
+    [...menu.children].forEach(el => {
+        if (el.classList.contains('toolbox-group-title')) { cur = { title: el.innerHTML, btns: [] }; groups.push(cur); }
+        else if (el.classList.contains('toolbox-grid') && cur) cur.btns.push(...el.querySelectorAll('.toolbox-btn'));
+    });
+    grid.innerHTML = '';
+    groups.forEach(g => {
+        const box = document.createElement('div'); box.className = 'home-tools-group';
+        box.innerHTML = `<div class="toolbox-group-title">${g.title}</div><div class="toolbox-grid"></div>`;
+        const inner = box.querySelector('.toolbox-grid');
+        g.btns.forEach(orig => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'toolbox-btn'; b.innerHTML = orig.innerHTML;
+            if (orig.id) b.dataset.proxy = orig.id;
+            b.addEventListener('click', ev => { ev.stopPropagation(); orig.click(); });
+            inner.appendChild(b);
         });
-        const isActive = a.id == currentA.id;
-        const badgeHtml = missing > 0
-            ? `<span style="background:#ffe4e6; color:#be123c; padding:1px 6px; border-radius:999px; font-size:11px;">缺${missing}</span>`
-            : `<span style="background:#dcfce7; color:#166534; padding:1px 6px; border-radius:999px; font-size:11px;">齊 (${done}/${total})</span>`;
-
-        return `<button class="home-quest-pill ${isActive ? 'active' : ''}" onclick="window.selectHomeQuest(${a.id})">
-            <span>${a.subject ? `[${escapeHtml(a.subject)}] ` : ''}${escapeHtml(a.title)}</span>
-            ${badgeHtml}
-        </button>`;
-    }).join('');
-
-    const indices = currentA.assignedIndices || 'all';
-    const totalAssigned = indices === 'all' ? data.roster.length : indices.length;
-    const completedCount = (currentA.statuses || []).filter((s, i) => s === 3 && (indices === 'all' || indices.includes(i))).length;
-    const reportedCount = (currentA.statuses || []).filter((s, i) => (s === 1 || s === 3) && (indices === 'all' || indices.includes(i))).length;
-    if (progText) {
-        progText.innerHTML = `📅 ${currentA.date} ｜ 已繳交：<b>${reportedCount}/${totalAssigned}</b> ｜ 討伐成功(綠燈)：<b style="color:var(--success);">${completedCount}/${totalAssigned}</b>`;
-    }
-
-    if (groupBtnsCon) {
-        const groups = [...new Set(data.roster.map(s => s.group || 1))].sort((x, y) => x - y);
-        groupBtnsCon.innerHTML = `<span style="font-size:12px; font-weight:900; color:var(--primary);"><i class="bi bi-people-fill"></i> 小組回報：</span>` +
-            groups.map(g => `<button class="btn sm ghost" style="padding:3px 10px; font-size:12px;" onclick="window.quickGroupSubmitHome(${currentA.id}, ${g})">第 ${g} 組交</button>`).join('');
-    }
-
-    const markYellowBtn = document.getElementById('btnHomeMarkAllYellow');
-    if (markYellowBtn) {
-        markYellowBtn.onclick = () => {
-            if (confirm(`確認將【${currentA.title}】全員設為「已回報」？`)) {
-                updateAllStatus(1);
-                renderHomeView();
-            }
-        };
-    }
-
-    gridCon.innerHTML = data.roster.map((s, i) => {
-        const isAssigned = (indices === 'all') || (indices && indices.includes(i));
-        const st = (currentA.statuses || [])[i] || 0;
-        const allCleared = isStudentAllCleared(i);
-        const partnerPet = getStudentPartnerPetObj(s, i);
-        const hasPet = s.activePet || (s.pets && s.pets.length > 0);
-        const isDimmed = isHomeOnlyUnfinished && (st === 1 || st === 3);
-        const rcCls = (reverseCount && isAssigned) ? (st === 0 ? (reverseCount.missing.has(i) ? ' rc-missing' : ' rc-will-yellow') : ' rc-skip') : '';
-
-        let oldDebts = [];
-        if (isAssigned) {
-            activeAssigns.forEach(otherA => {
-                if (otherA.id !== currentA.id) {
-                    const otherIdx = otherA.assignedIndices || 'all';
-                    if (otherIdx === 'all' || otherIdx.includes(i)) {
-                        const ost = (otherA.statuses || [])[i] || 0;
-                        if (ost === 0 || ost === 2) oldDebts.push({ id: otherA.id, title: otherA.title, st: ost });
-                    }
-                }
-            });
-        }
-
-        const debtBadge = (oldDebts.length > 0 && !isSelfCheckinLock)
-            ? `<div class="debt-badge" title="還有 ${oldDebts.length} 項其他未完成委託" onclick="window.openQuickDebtMenu(event, ${i}, '${encodeURIComponent(JSON.stringify(oldDebts))}')">${oldDebts.length}</div>`
-            : '';
-
-        return `<div class="home-seat-card ${allCleared ? 'cleared-crown' : ''} ${!isAssigned ? 'not-assigned' : ''} ${isDimmed ? 'dimmed-done' : ''}${rcCls}" onclick="window.handleHomeSeatClick(${currentA.id}, ${i})">
-            <div style="position:relative; flex-shrink:0;">
-                ${debtBadge}
-                <div class="seat s${st}" style="width:48px; height:48px; font-size:18px;">${s.no}</div>
-            </div>
-            <div style="flex:1; min-width:0;">
-                <div style="font-weight:900; font-size:14px; display:flex; align-items:center; gap:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    <span>${escapeHtml(s.name)}</span>
-                    ${allCleared ? '<span title="討伐全冠王！夥伴正在草地散步">👑</span>' : ''}
-                </div>
-                <div style="font-size:11px; color:var(--muted); font-weight:bold; display:flex; align-items:center; gap:4px; margin-top:2px;">
-                    ${(hasPet || allCleared) && partnerPet ? `<img src="${partnerPet.sit}" class="pixel-pet" style="width:18px; height:18px; object-fit:contain;">` : ''}
-                    <span>⭐${s.exp || 0} 💰${s.coins || 0}</span>
-                </div>
-            </div>
-        </div>`;
-    }).join('');
+        grid.appendChild(box);
+    });
+    grid.dataset.built = '1';
 }
 
 window.selectHomeQuest = function(aid) {

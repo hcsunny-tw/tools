@@ -2,9 +2,9 @@
 <html lang="zh-Hant-TW" data-theme="light" data-color-theme="guild">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="7.23.1">
+  <meta name="app-version" content="7.24.0">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>🛡️ 冒險者公會 v.7.23.1🛡️</title>
+  <title>🛡️ 冒險者公會 v.7.24.0🛡️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧙‍♂️</text></svg>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script>
@@ -630,7 +630,7 @@
     .meadow-stage {
       position: relative;
       width: 100%;
-      height: 165px;
+      height: 240px;
       border-radius: 14px;
       overflow: hidden;
       border: 2px solid #7cb342;
@@ -1265,6 +1265,47 @@
     .md-cats button.on.zc-medial { border-color: #22c55e; background: #f0fdf4; color: #15803d; }
     .md-cats button.on.zc-final { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
     .md-cats button.on.zc-tone { border-color: #a855f7; background: #faf5ff; color: #7e22ce; }
+
+    /* 🧰 總覽首頁：實用小工具（百寶箱攤開） */
+    .home-tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; }
+    .home-tools-group { background: var(--tbl-alt); border: 2px dashed var(--tbl-border); border-radius: 14px; padding: 10px 12px; }
+    .home-tools-group .toolbox-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 900; color: var(--primary); }
+    .home-tools-group .toolbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+    .home-tools-group .toolbox-btn { min-height: 54px; font-size: 14px; justify-content: center; }
+    /* 委託看板：只看未完成、自助鎖、同本未訂正 */
+    .seatItem.dimmed-done { opacity: .28; filter: grayscale(.4); }
+    .seatItem.same-book-redo .seat { outline: 3px dashed #f97316; outline-offset: 3px; }
+    .sb-tag { position: absolute; left: -8px; bottom: -6px; font-size: 13px; line-height: 1; background: #fff7ed; border: 1.5px solid #f97316; border-radius: 999px; padding: 1px 3px; z-index: 9; pointer-events: none; }
+    #btnToggleSelfCheckinLock.student-lock-on { background: #0ea5e9 !important; color: #fff !important; border-color: #0ea5e9 !important; }
+    #btnToggleHomeUnfinished.active { background: var(--primary) !important; color: #fff !important; }
+    #btnLateEntry.on { background: #f59e0b !important; color: #fff !important; border-color: #f59e0b !important; }
+    .quick-debt-item.same-book { background: #ffedd5 !important; border: 2px solid #f97316; border-radius: 8px; }
+    .qd-sb-tag { display: inline-block; background: #f97316; color: #fff; font-size: 10.5px; font-weight: 900; border-radius: 999px; padding: 0 6px; margin-right: 4px; vertical-align: 1px; }
+
+    /* 📱 手機：委託看板單手快速登記（上方作業膠囊列、下方一排 3 顆大座號） */
+    @media (max-width: 600px) {
+      .dashboard-layout { flex-direction: column !important; height: auto !important; overflow: visible !important; gap: 8px !important; }
+      .dash-sidebar { flex: none !important; width: 100% !important; height: auto !important; gap: 6px !important; }
+      .dash-sidebar .sidebar-header { margin-bottom: 0 !important; }
+      #sideAssignmentList { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; gap: 8px !important; padding: 2px 2px 8px !important; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; max-height: none !important; }
+      #sideAssignmentList .side-item { flex: 0 0 auto; max-width: 70vw; border-radius: 999px !important; padding: 8px 14px !important; scroll-snap-align: start; }
+      #sideAssignmentList .side-item-title { gap: 6px !important; }
+      #sideAssignmentList .side-item-title > span:first-child { max-width: 44vw; }
+      #sideAssignmentList .side-item-meta, #sideAssignmentList .side-item > div:last-child:not(.side-item-title) { display: none !important; }
+      #sideAssignmentList .side-item.active { background: var(--primary) !important; color: #fff !important; border-color: var(--primary) !important; }
+      .dash-main { width: 100% !important; overflow: visible !important; }
+      #dashDetailPanel .assignment-bar .field { display: none !important; }
+      #dashDetailPanel .actions .btn { font-size: 12px !important; padding: 5px 8px !important; }
+      #btnDeleteCurrent { margin-left: 0 !important; }
+      #dashGridContainer { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; padding: 4px 0 !important; }
+      #dashGridContainer .seatItem { flex-direction: column !important; align-items: center !important; gap: 4px !important; padding: 8px 4px !important; min-height: 112px; justify-content: center; text-align: center; width: auto !important; }
+      #dashGridContainer .seat { width: 76px !important; height: 76px !important; font-size: 30px !important; border-radius: 16px !important; }
+      #dashGridContainer .seatName { width: 100%; text-align: center; font-size: 15px !important; }
+      #dashGridContainer .seatName br, #dashGridContainer .seatName > span:last-child { display: none !important; }
+      #dashGridContainer .debt-badge { top: -8px !important; right: -16px !important; width: 26px !important; height: 26px !important; font-size: 13px !important; }
+      #dashGridContainer .sb-tag { left: -14px; bottom: -8px; font-size: 15px; }
+      .home-tools-grid { grid-template-columns: 1fr; }
+    }
 </style>
 </head>
 <body>
@@ -1335,7 +1376,7 @@
               <div style="width:1px; height:16px; background:var(--tbl-border); margin:0 4px;"></div>
  <button class="btn ghost nav-btn" id="btnLockNow" onclick="window.lockScreen()" title="馬上鎖住畫面（離開座位時按）"><i class="bi bi-lock-fill"></i><span class="nav-text">鎖定</span></button>
         <button class="btn ghost nav-btn" id="btnRefreshData" title="手動重新整理 (多裝置同步時使用)"><i class="bi bi-arrow-clockwise"></i><span class="nav-text">重整</span></button>
-        <button class="btn ghost nav-btn active-view" id="btnNavHome" onclick="window.switchView('view-home')" title="登記首頁 (全冠王萌寵牧場)"><i class="bi bi-house-heart-fill"></i> <span class="nav-text">登記首頁</span></button>
+        <button class="btn ghost nav-btn active-view" id="btnNavHome" onclick="window.switchView('view-home')" title="總覽首頁（萌寵草地＋實用小工具）"><i class="bi bi-house-heart-fill"></i> <span class="nav-text">總覽首頁</span></button>
         <button class="btn ghost nav-btn" id="btnNavDashboard" onclick="window.switchView('view-dashboard')" title="委託看板"><i class="bi bi-columns-gap"></i> <span class="nav-text">委託看板</span></button>
         <button class="btn ghost nav-btn" id="btnNavStudentStatus" onclick="window.switchView('view-student-status')" title="冒險者狀態"><i class="bi bi-backpack4"></i> <span class="nav-text">冒險者狀態</span></button>
         <button class="btn ghost nav-btn" id="btnNavStats" onclick="window.switchView('view-stats')" title="榮耀統計"><i class="bi bi-bar-chart-line-fill"></i> <span class="nav-text">榮耀統計</span></button>
@@ -1346,7 +1387,7 @@
 
     <!-- 📱 手機快速模式的下方導覽列（只有手機寬度才看得到） -->
     <nav class="mobile-nav no-print" id="mobileNav">
-        <button data-mnav="view-home" class="on"><span class="mn-ico">✅</span>登記</button>
+        <button data-mnav="view-dashboard" class="on"><span class="mn-ico">✅</span>登記</button>
         <button data-mnav="view-student-status"><span class="mn-ico">🎒</span>狀態・加扣分</button>
         <button data-mnav="contact"><span class="mn-ico">📒</span>聯絡簿</button>
         <button data-mnav="newquest"><span class="mn-ico">📜</span>發布</button>
@@ -1393,37 +1434,13 @@
         </div>
       </div>
 
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 style="margin:0; border:none; padding:0;"><i class="bi bi-check2-square"></i> 今日委託極速登記台</h2>
-            <button class="btn sm ghost mode-switch-btn" id="btnToggleSelfCheckinLock" onclick="window.toggleSelfCheckinLock()" title="開啟後：點擊座號只會在「灰燈(未交) ↔ 黃燈(已回報)」間切換，防止學生誤點成綠燈！">
-              <i class="bi bi-person-VCard"></i> 👑 導師批改模式 (點我切換學生自助鎖)
-            </button>
-            <button class="btn sm ghost filter-unfin-btn" id="btnToggleHomeUnfinished" onclick="window.toggleHomeOnlyUnfinished()" title="將已過關的座號半透明縮小，只凸顯未交與待訂正座號">
-              <i class="bi bi-funnel-fill"></i> 只看未完成
-            </button>
-          </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <button class="btn sm" onclick="document.getElementById('btnOpenNewQuestWindowSidebar').click()"><i class="bi bi-plus-lg"></i> 發布新委託</button>
-            <button class="btn sm ghost" id="btnHomeMarkAllYellow"><i class="bi bi-check-circle-fill"></i> 全員回報</button>
-            <button class="btn sm ghost" id="btnReverseCount" onclick="window.startReverseCount()" title="只點沒交的人，按完成後其他灰燈的人一起變黃燈"><i class="bi bi-arrow-left-right"></i> 反向清點</button>
-            <button class="btn sm ghost" id="btnLateEntry" onclick="window.toggleLateEntry()" title="打開後：以前的作業今天才登記，也算「作業當天就交」（+1 EXP、週報算準時）"><i class="bi bi-pencil-square"></i> 補登</button>
-            <button class="btn sm ghost" onclick="window.switchView('view-dashboard')"><i class="bi bi-columns-gap"></i> 完整看板模式</button>
-          </div>
+      <!-- 🧰 實用小工具（把右下角百寶箱攤開；按鈕直接觸發原本的小工具，邏輯不重寫） -->
+      <div class="card home-tools-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
+          <h2 style="margin:0; border:none; padding:0;"><i class="bi bi-tools"></i> 實用小工具</h2>
+          <button class="btn sm" onclick="window.switchView('view-dashboard')"><i class="bi bi-columns-gap"></i> 到委託看板登記</button>
         </div>
-
-        <!-- 快速切換委託膠囊列 -->
-        <div id="homeQuestPills" class="home-quest-pills"></div>
-
-        <!-- 選中委託之小組快速回報與進度條 -->
-        <div id="homeQuestSubBar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 10px; padding:8px 12px; background:var(--tbl-alt); border-radius:8px; border:1px dashed var(--tbl-border);">
-          <div id="homeGroupQuickBtns" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
-          <div id="homeQuestProgressText" style="font-size:13px; font-weight:900; color:var(--primary);"></div>
-        </div>
-
-        <!-- 座號大按鈕網格 -->
-        <div id="homeSeatGrid" class="home-seat-grid"></div>
+        <div id="homeToolsGrid" class="home-tools-grid"></div>
       </div>
     </section>
 
@@ -1459,6 +1476,9 @@
                     <button class="btn sm ghost" id="btnMarkAllYellow"><i class="bi bi-check-circle-fill"></i> 全員回報</button>
                     <button class="btn sm ghost" id="btnMarkAllOrange"><i class="bi bi-exclamation-circle-fill"></i> 全員再戰</button>
                     <button class="btn sm warn ghost" id="btnRecountCurrent"><i class="bi bi-arrow-counterclockwise"></i> 重新清點</button>
+                    <button class="btn sm ghost mode-switch-btn" id="btnToggleSelfCheckinLock" onclick="window.toggleSelfCheckinLock()" title="開啟後：點擊座號只會在「灰燈(未交) ↔ 黃燈(已回報)」間切換，防止學生誤點成綠燈！"><i class="bi bi-person-vcard"></i> 👑 導師批改模式</button>
+                    <button class="btn sm ghost filter-unfin-btn" id="btnToggleHomeUnfinished" onclick="window.toggleHomeOnlyUnfinished()" title="將已過關的座號半透明淡化，只凸顯未交與待訂正座號"><i class="bi bi-funnel-fill"></i> 只看未完成</button>
+                    <button class="btn sm ghost" id="btnLateEntry" onclick="window.toggleLateEntry()" title="打開後：以前的作業今天才登記，也算「作業當天就交」（+1 EXP、週報算準時）"><i class="bi bi-pencil-square"></i> 補登</button>
                     <button class="btn sm warn ghost" id="btnDeleteCurrent" style="margin-left:auto;"><i class="bi bi-trash3"></i> 刪除</button>
                 </div>
                 
@@ -1695,7 +1715,7 @@
             </a>
 
             <div class="copyright">
-                © 2026 ADVENTURER GUILD PROJECT v7.23.1. ALL RIGHTS RESERVED.
+                © 2026 ADVENTURER GUILD PROJECT v7.24.0. ALL RIGHTS RESERVED.
             </div>
         </div>
     </footer>
@@ -2981,6 +3001,6 @@
       </div>
   </div>
 
-  <script type="module" src="app.js?v=7.23.1"></script>
+  <script type="module" src="app.js?v=7.24.0"></script>
 </body>
 </html>
