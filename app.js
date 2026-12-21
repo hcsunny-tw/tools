@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.24.0';
+const APP_VERSION = '7.26.0';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -292,6 +292,8 @@ function getRankHtml(exp) {
     }, 1000);
 
     window.switchView = function(id) {
+        // 🔒 螢幕鎖住時只能待在總覽首頁；按其他頁會跳出密碼鍵盤
+        if (document.body.classList.contains('screen-locked') && id !== 'view-home') { window.openLockFromShield?.(); return; }
         document.querySelectorAll('.view').forEach(v => v.classList.remove('show'));
         const target = document.getElementById(id);
         const navMap = {
@@ -2100,17 +2102,35 @@ function getRankHtml(exp) {
     }
     const hasPin = () => !!(data.settings && data.settings.lockPin);
     window.isScreenLocked = () => document.body.classList.contains('screen-locked');
+    let viewBeforeLock = null;
+    const LOCK_BLOCKED_TOOLS = ['btnOpenMissing', 'btnOpenContactHelper'];   // 會看到／改到學生資料的小工具，鎖住時不能開
+    function setLockBtn(locked) {
+        const b = document.getElementById('btnLockNow');
+        if (!b) return;
+        b.innerHTML = locked ? '<i class="bi bi-unlock-fill"></i><span class="nav-text">解鎖</span>' : '<i class="bi bi-lock-fill"></i><span class="nav-text">鎖定</span>';
+        b.title = locked ? '輸入密碼解鎖' : '馬上鎖住畫面（只留總覽首頁可以用）';
+    }
     window.lockScreen = function() {
         if (!hasPin()) { openPinPad('set1'); return; }
+        if (window.isScreenLocked()) { openPinPad('unlock'); return; }
+        const cur = document.querySelector('.view.show');
+        viewBeforeLock = cur ? cur.id : null;
+        window.switchView('view-home');
         document.body.classList.add('screen-locked');
+        setLockBtn(true);
+        LOCK_BLOCKED_TOOLS.forEach(id => { const w = { btnOpenMissing: 'panelMissing', btnOpenContactHelper: 'panelContactHelper' }[id]; document.getElementById(w)?.classList.remove('show'); });
+        document.getElementById('toolboxMenu')?.classList.remove('show');
         try { localStorage.setItem(lockKey(), '1'); } catch (e) {}
         document.querySelectorAll('.modal-overlay.show').forEach(m => { if (m.id !== 'pinPadModal') m.classList.remove('show'); });
         closePinPad();
     };
     function unlockScreen() {
         document.body.classList.remove('screen-locked');
+        setLockBtn(false);
         try { localStorage.removeItem(lockKey()); } catch (e) {}
         closePinPad();
+        if (viewBeforeLock && viewBeforeLock !== 'view-home') window.switchView(viewBeforeLock);   // 回到鎖之前那一頁
+        viewBeforeLock = null;
         resetIdleLock();
     }
     function resetIdleLock() {
@@ -2119,15 +2139,14 @@ function getRankHtml(exp) {
         lockIdleTimer = setTimeout(() => window.lockScreen(), LOCK_IDLE_MS);
     }
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (!window.isScreenLocked()) resetIdleLock(); }, { passive: true, capture: true }));
-    // 鎖住時，鍵盤不能操作頁面（只有密碼鍵盤有作用）
+    // 鎖住時只剩總覽首頁可用（小工具照常可以打字）；密碼鍵盤打開時，鍵盤只輸入密碼
     document.addEventListener('keydown', e => {
         if (!window.isScreenLocked()) return;
         const pad = document.getElementById('pinPadModal');
-        if (pad && pad.classList.contains('show')) {
-            if (/^[0-9]$/.test(e.key)) window.pinPress(e.key);
-            else if (e.key === 'Backspace') window.pinPress('del');
-            else if (e.key === 'Escape') closePinPad();
-        }
+        if (!(pad && pad.classList.contains('show'))) return;
+        if (/^[0-9]$/.test(e.key)) window.pinPress(e.key);
+        else if (e.key === 'Backspace') window.pinPress('del');
+        else if (e.key === 'Escape') closePinPad();
         e.preventDefault(); e.stopPropagation();
     }, true);
     function openPinPad(mode) {
@@ -8953,7 +8972,7 @@ function buildHomeTools() {
             const b = document.createElement('button');
             b.type = 'button'; b.className = 'toolbox-btn'; b.innerHTML = orig.innerHTML;
             if (orig.id) b.dataset.proxy = orig.id;
-            b.addEventListener('click', ev => { ev.stopPropagation(); orig.click(); });
+            b.addEventListener('click', ev => { ev.stopPropagation(); if (document.body.classList.contains('screen-locked') && ['btnOpenMissing', 'btnOpenContactHelper'].includes(orig.id)) return; orig.click(); });
             inner.appendChild(b);
         });
         grid.appendChild(box);
