@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.26.0';
+const APP_VERSION = '7.26.1';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -3183,7 +3183,7 @@ function getRankHtml(exp) {
             const stLbl = debt.st === 2 ? '<span style="color:#c62828; font-size:11px;">(再訂正)</span>' : '<span style="color:#888; font-size:11px;">(未交)</span>';
             
             item.innerHTML = `
-                <div style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:bold;" title="${escapeHtml(debt.title)}">${debt.sb ? '<span class="qd-sb-tag">📖 同本未訂正</span>' : ''}${escapeHtml(debt.title)} ${stLbl}</div>
+                <div style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:bold;" title="${escapeHtml(debt.title)}">${debt.sb ? '<span class="qd-sb-tag" title="同本未訂正" aria-label="同本未訂正">📖</span>' : ''}${escapeHtml(debt.title)} ${stLbl}</div>
                 <button class="btn sm" style="padding: 2px 8px; border-radius: 4px; font-size: 12px; background: var(--primary); color: #fff;"><i class="bi bi-check-lg"></i> 完成</button>
             `;
             
