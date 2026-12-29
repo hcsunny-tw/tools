@@ -734,7 +734,6 @@
       50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12); }
     }
     .task-item.is-urgent {
-      /* 不用紅框：拖欠久的只靠「拖欠N天」小標提醒，卡片維持溫和 */
     }
     .task-item.self-done {
       border-color: #22c55e;
@@ -1002,6 +1001,15 @@
     .page-chip { font-size: 12px; font-weight: 800; color: #57534e; background: #f5f5f4; border: 1px solid #e7e5e4; border-radius: 8px; padding: 1px 7px; }
     .page-chip.old { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
     .page-chip.peek { color: #6d28d9; background: #f5f3ff; border-color: #ddd6fe; }
+
+    /* 📏 作業卡改成一列：左邊本子＋頁數、右邊「寫完了」，高度變矮 */
+    .task-item.task-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; }
+    .task-row .task-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .task-row .task-header { align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: wrap; }
+    .task-row .task-name.book-name { flex: 0 1 auto; font-size: 16px; line-height: 1.25; }
+    .task-row .page-chips { margin-top: 0; }
+    .task-row .today-tag { margin-left: 0; }
+    .task-row .self-check-btn { flex: none; align-self: center; }
 </style>
 </head>
 <body>
@@ -1107,7 +1115,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.26.1</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.27.0</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -2549,37 +2557,24 @@
           const oldest = g.items[0];
           const taskKey = encodeURIComponent(`book_${g.sec}_${g.cat}_` + g.items.map(d => `${d.date || ''}${d.title || ''}`).join('|'));
           const isSelfDone = localStorage.getItem(getTaskDoneStorageKey(taskKey)) === '1';
-          const overdueDays = calcOverdueDays(oldest.date);
-          const isUrgent = overdueDays >= 3;
           const anyPeek = g.items.some(d => d._peek);
           const badge = g.st === 2 ? `<span class="badge redo">${anyPeek ? '🌙 今晚公布・' : ''}需訂正</span>` : '<span class="badge miss">尚未繳交</span>';
-          const urgentHtml = isUrgent ? `<span class="urgent-tag"><i class="bi bi-fire"></i> 拖欠${overdueDays}天</span>`
-            : ((oldest.date || '') === todayStr ? `<span class="today-tag">🆕 今天</span>` : (overdueDays >= 1 ? `<span class="age-tag">已經過了 ${overdueDays} 天</span>` : ''));
-          const chips = g.items.map(d => {
-            const od = calcOverdueDays(d.date);
-            return `<span class="page-chip ${od >= 3 ? 'old' : ''} ${d._peek ? 'peek' : ''}" title="${escapeHtml(d.title || '')}・${escapeHtml(d.date || '')}">${escapeHtml(pageLabel(d, g.cat))}</span>`;
-          }).join('');
+          // 不顯示拖欠幾天（孩子壓力大）；只有今天的作業標「🆕 今天」
+          const todayHtml = g.items.every(d => (d.date || '') === todayStr) ? `<span class="today-tag">🆕 今天</span>` : '';
+          const chips = g.items.map(d => `<span class="page-chip ${d._peek ? 'peek' : ''}" title="${escapeHtml(d.title || '')}">${escapeHtml(pageLabel(d, g.cat))}</span>`).join('');
 
           cardsHtml += `
-            <div class="task-item ${isUrgent ? 'is-urgent' : ''} ${isSelfDone ? 'self-done' : ''}" id="taskCard_${escapeHtml(taskKey)}">
-              <div>
+            <div class="task-item task-row ${isSelfDone ? 'self-done' : ''}" id="taskCard_${escapeHtml(taskKey)}">
+              <div class="task-main">
                 <div class="task-header">
                   <div class="task-name book-name">${escapeHtml(g.cat)}${g.items.length > 1 ? `<span class="page-count">${g.items.length} 頁</span>` : ''}</div>
-                  ${badge}
+                  ${todayHtml}${badge}
                 </div>
                 <div class="page-chips">${chips}</div>
-                <div class="self-done-stamp"><i class="bi bi-patch-check-fill"></i> 已在座位寫完，待檢查</div>
               </div>
-              <div class="task-footer-row">
-                <div style="font-size:11px; color:#888; font-weight:bold;">
-                  <i class="bi bi-calendar3"></i> ${escapeHtml(oldest.date || '無日期')}${g.items.length > 1 ? ' 起' : ''}${urgentHtml}
-                </div>
-                <div class="task-btn-group">
-                  <button class="self-check-btn" data-key="${escapeHtml(taskKey)}" onclick="window.toggleSelfDoneTask(this.dataset.key)">
-                    <i class="bi bi-check2-circle"></i> ${isSelfDone ? '已寫完' : '寫完了'}
-                  </button>
-                </div>
-              </div>
+              <button class="self-check-btn" data-key="${escapeHtml(taskKey)}" onclick="window.toggleSelfDoneTask(this.dataset.key)" title="${isSelfDone ? '已在座位寫完，待老師檢查' : '在座位寫完了就按我'}">
+                <i class="bi ${isSelfDone ? 'bi-patch-check-fill' : 'bi-check2-circle'}"></i> ${isSelfDone ? '已寫完' : '寫完了'}
+              </button>
             </div>`;
         });
 
