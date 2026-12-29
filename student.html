@@ -1010,6 +1010,18 @@
     .task-row .page-chips { margin-top: 0; }
     .task-row .today-tag { margin-left: 0; }
     .task-row .self-check-btn { flex: none; align-self: center; }
+
+    /* 🏅 還有欠作業：榮耀成就整區藏起來 */
+    #contentArea.has-debts .badge-head, #contentArea.has-debts #badgeCabinet { display: none !important; }
+    /* 🎒 書包清單縮成一顆按鈕 */
+    .debt-title { align-items: center; }
+    .pack-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; background: #fff7ed; border: 2px solid #fdba74; color: #9a3412; border-radius: 999px; padding: 4px 10px 4px 8px; font-size: 13px; font-weight: 900; cursor: pointer; line-height: 1; }
+    .pack-btn i { font-size: 18px; }
+    .pack-btn.all-packed { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .pack-btn:active { transform: scale(0.94); }
+    .pack-hint { text-align: center; font-size: 13px; font-weight: 800; color: var(--muted); margin-bottom: 10px; }
+    #packBody .pack-item { font-size: 16px; padding: 8px 14px; }
+    @media (max-width: 767px) { .pack-btn { min-height: 40px; padding: 0 12px 0 10px; } }
 </style>
 </head>
 <body>
@@ -1030,9 +1042,6 @@
     <div class="pet-fog-overlay" id="petFogOverlay">
       <div class="pet-fog-badge"><i class="bi bi-lock-fill"></i> 萌寵夥伴迷霧封印中</div>
       <div id="petFogReasonText" style="font-size:12px; font-weight:bold; color:#57534e; line-height:1.45;">載入中...</div>
-      <button class="btn-unseal" id="btnVerifyUnseal" onclick="window.verifyAndUnseal()">
-        <i class="bi bi-shield-check"></i> 我訂正完了！向公會申請重新鑑定
-      </button>
     </div>
 
     <!-- 萌寵橫向佈局：左側草地舞台、右側資訊欄 -->
@@ -1115,7 +1124,7 @@
       
       <!-- 更新時間移至此處底部 -->
       <div id="updateTime" style="text-align: center; font-size: 11px; color: var(--muted); font-weight: bold; margin-top:auto;"></div>
-        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.27.0</div>
+        <div id="appVersion" style="text-align: center; font-size: 10px; color: var(--muted); opacity: .7; font-weight: bold;">冒險者公會 v7.28.0</div>
     </div>
 
     <!-- 👉 右欄：待處理任務 -->
@@ -1179,6 +1188,16 @@
     <div class="dex-modal-box mini-box" onclick="event.stopPropagation()">
       <div class="mini-head"><span>📊 我的本週週報</span><button onclick="window.closeMiniModal('weeklyModal')">&times;</button></div>
       <div id="weeklyBody" class="mini-scroll"></div>
+    </div>
+  </div>
+  <!-- 🎒 帶回家書包確認清單 -->
+  <div id="packModal" class="dex-modal-overlay" onclick="window.closeMiniModal('packModal')">
+    <div class="dex-modal-box mini-box" onclick="event.stopPropagation()">
+      <div class="mini-head"><span>🎒 帶回家書包確認清單</span><button onclick="window.closeMiniModal('packModal')">&times;</button></div>
+      <div class="mini-scroll">
+        <div class="pack-hint">放進書包就點一下打勾</div>
+        <div id="packBody" class="pack-items-container"></div>
+      </div>
     </div>
   </div>
   <!-- 🛒 金幣商店（價目表） -->
@@ -2314,7 +2333,7 @@
         if (overlay) overlay.classList.remove('clearing');
         const redoCount = debts.filter(d => d.st === 2).length;
         const missCount = debts.filter(d => d.st === 0).length;
-        fogReason.innerHTML = `目前還有 <b style="color:#be123c;">${missCount} 項未交、${redoCount} 項需訂正</b><br>拿給老師檢查勾選後，點擊下方按鈕即可破霧解封！💪`;
+        fogReason.innerHTML = `還有 <b style="color:#be123c;">${countBooks(debts)} 本</b>要處理<br>老師檢查打勾後，按左下角 🔄 重新整理，萌寵就會解封囉！💪`;
         miniDex.innerHTML = '';
       } else {
         wrap.classList.remove('is-fogged');
@@ -2385,6 +2404,7 @@
       const icon = btn.querySelector('i');
       const isChecked = btn.classList.contains('checked');
       localStorage.setItem(getPackStorageKey(bookKey), isChecked ? '1' : '0');
+      updatePackBtn();
 
       if (isChecked) {
         icon.className = 'bi bi-check-circle-fill';
@@ -2508,8 +2528,20 @@
         <div class="priority-items">${targets.map((g, i) => `<span class="priority-chip ${g.st === 2 ? 'redo' : ''}"><span class="pc-num">${i + 1}</span><span class="pc-title">${escapeHtml(g.cat)}${g.items.length > 1 ? ` ${g.items.length} 頁` : `・${escapeHtml(pageLabel(g.items[0], g.cat))}`}${g.st === 2 ? '（訂正）' : ''}</span></span>`).join('')}</div>`;
     }
 
+    function updatePackBtn() {
+      const all = document.querySelectorAll('#packBody .pack-item');
+      const done = [...all].filter(el => el.classList.contains('checked')).length;
+      const c = document.getElementById('packCount');
+      if (c) c.textContent = `${done}/${all.length}`;
+      const b = document.getElementById('btnPack');
+      if (b) b.classList.toggle('all-packed', all.length > 0 && done === all.length);
+    }
+    window.openPackModal = function() { document.getElementById('packModal').classList.add('show'); };
     function renderTaskListArea(student) {
       renderPriorityBar(student);
+      // 🏅 還有欠作業時，榮耀成就也一起藏起來
+      document.getElementById('contentArea').classList.toggle('has-debts', (student.debts || []).length > 0);
+      if ((student.debts || []).length === 0) { const pb = document.getElementById('packBody'); if (pb) pb.innerHTML = ''; window.closeMiniModal && window.closeMiniModal('packModal'); }
       if (student.debts.length === 0) {
         document.getElementById('btnRecommend').classList.remove('btn-locked');
         document.getElementById('btnRecommend').title = "好站推薦";
@@ -2578,18 +2610,16 @@
             </div>`;
         });
 
+        document.getElementById('packBody').innerHTML = packHtml;
         document.getElementById('taskListArea').innerHTML = `
-          <div class="summary-box">
-            <div class="summary-title"><i class="bi bi-backpack"></i> 帶回家書包確認清單 (點擊打勾打包)</div>
-            <div class="pack-items-container">${packHtml}</div>
-          </div>
           <div class="debt-title">
             <span><i class="bi bi-exclamation-triangle-fill"></i> 還有 ${groups.length} 本要處理 <small style="font-weight:700; color:var(--muted);">（共 ${enrichedDebts.length} 頁）</small></span>
-            <span style="font-size:11px; color:var(--muted); font-weight:bold;">寫完可點「寫完了」蓋章</span>
+            <button type="button" id="btnPack" class="pack-btn" onclick="window.openPackModal()" title="帶回家書包確認清單" aria-label="帶回家書包確認清單"><i class="bi bi-backpack2-fill"></i><span id="packCount">0/0</span></button>
           </div>
           <div class="tasks-scroll-box">
             <div class="tasks-grid-inner">${cardsHtml}</div>
           </div>`;
+        updatePackBtn();
       }
     }
 
