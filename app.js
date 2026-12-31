@@ -1,7 +1,7 @@
 // 🛡️ 版本與存檔保護（v7.17.1）
 //    ① 網頁(html)和程式(app.js)版本不一致（常見於剛更新、瀏覽器還留著舊檔）→ 不存檔，請老師強制重新整理
 //    ② 讀取或畫面出錯時一律「暫停存檔」，絕不用預設資料蓋掉雲端
-const APP_VERSION = '7.28.0';
+const APP_VERSION = '7.28.1';
 window.__saveBlocked = false;
 window.__blockSaves = function(reason, detail) {
     if (window.__saveBlocked) return;
@@ -3776,9 +3776,15 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         `;
     }
 
+    // 🖨️ 卷軸只印學生已經看得到的：今天剛改完、晚上 9 點才公布的訂正不印（不管「未公布訂正」按鈕是開是關）
+    function getPrintableDebts(idx) {
+        return getStudentDebts(idx)
+            .filter(({ a, st }) => !isRedoUnrevealed(a, st))
+            .map(({ a, st }) => ({ title: a.title, st: st, date: a.date }));
+    }
     window.printSingleStudent = function(idx) {
         const student = data.roster[idx];
-        const debts = getStudentDebts(idx).map(({ a, st }) => ({ title: a.title, st: st, date: a.date }));
+        const debts = getPrintableDebts(idx);
         
         if(debts.length === 0) {
             showToast("🎉 該名冒險者目前無欠款，無須列印！");
@@ -3839,7 +3845,7 @@ document.getElementById('btnToggleClearStudents').addEventListener('click', (e) 
         checked.forEach(cb => {
             const idx = parseInt(cb.dataset.sidx);
             const student = data.roster[idx];
-            const debts = getStudentDebts(idx).map(({ a, st }) => ({ title: a.title, st: st, date: a.date }));
+            const debts = getPrintableDebts(idx);
             if(debts.length > 0) {
                 printQueue.push({ student: student, debts: debts, count: debts.length });
             }
